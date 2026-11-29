@@ -69,6 +69,7 @@
     server = {
       # base.enable = true;
       # dockerHost.enable = true; # Requires storage.enable; adds Docker access.
+      # ollama.enable = true; # CPU-only, listens on localhost.
       # syncthing.enable = true; # Requires storage.enable and a real device.
 
       ssh = {

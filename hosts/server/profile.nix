@@ -34,6 +34,7 @@
       };
 
       dockerHost.enable = true;
+      ollama.enable = true;
       syncthing.enable = true;
     };
 
