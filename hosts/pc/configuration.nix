@@ -2,6 +2,7 @@
 
 {
   imports = [
+    ../../modules/server/ssh.nixos.nix
     ./hardware-configuration.nix
     ./disko.nix
     ./game-storage.nix

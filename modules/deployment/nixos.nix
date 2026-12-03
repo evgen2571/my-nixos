@@ -51,9 +51,26 @@ in
         assertion =
           !config.services.openssh.enable
           || config.my.primaryUser.authorizedKeys != [ ]
-          || config.my.primaryUser.authorizedKeyFiles != [ ];
+          || config.my.primaryUser.authorizedKeyFiles != [ ]
+          ||
+            lib.any
+              (
+                name:
+                let
+                  user = config.users.users.${name} or null;
+                in
+                user != null
+                && user.isNormalUser
+                && (user.openssh.authorizedKeys.keys != [ ] || user.openssh.authorizedKeys.keyFiles != [ ])
+              )
+              (
+                if config.services.openssh.settings.AllowUsers == null then
+                  [ ]
+                else
+                  config.services.openssh.settings.AllowUsers
+              );
 
-        message = "Production SSH server requires its private authorized-key associations.";
+        message = "Production SSH server requires an authorized key for the primary user or an explicitly allowed normal user.";
       }
     ];
 
