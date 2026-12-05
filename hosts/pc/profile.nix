@@ -35,6 +35,7 @@
         steam.enable = true;
         obs.enable = false;
         vesktop.enable = true;
+        vial.enable = true;
       };
 
       dev = {

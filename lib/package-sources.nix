@@ -51,6 +51,8 @@ in
 {
   # Ordinary packages use stable pkgs. These are the exceptions.
   inherit (upstream) hydralauncher noctalia-greeter pdfcraft;
+  # Unstable ships a udev rule restricted to Vial keyboards.
+  inherit (upstream) vial;
 
   lan-mouse = upstream.lan-mouse.overrideAttrs (old: {
     buildInputs = (old.buildInputs or [ ]) ++ [ upstream.libgit2 ];

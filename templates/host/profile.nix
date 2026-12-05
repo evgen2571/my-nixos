@@ -29,6 +29,7 @@
         # obs.enable = true;
         # steam.enable = true;
         # vesktop.enable = true;
+        # vial.enable = true;
         # waydroid.enable = true;
       };
 
