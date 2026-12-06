@@ -71,7 +71,7 @@
           };
         };
 
-        virtualization.enable = false;
+        virtualization.enable = true;
         sunshine.enable = false;
       };
     };

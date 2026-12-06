@@ -75,8 +75,7 @@ in
         };
 
         keyboard = {
-          layout = "us,ru";
-          variant = ",phonetic";
+          inherit (config.services.xserver.xkb) layout variant;
           options = "grp:alt_shift_toggle";
         };
       };

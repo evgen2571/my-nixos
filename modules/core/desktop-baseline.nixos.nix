@@ -1,4 +1,9 @@
-{ lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 {
   boot.loader = {
@@ -19,12 +24,22 @@
   time.timeZone = lib.mkDefault "UTC";
   i18n.defaultLocale = "en_US.UTF-8";
 
+  # libxkbcommon searches /etc/xkb even when the shell lacks XKB_CONFIG_ROOT.
+  environment.etc."xkb/symbols/ru_colemak_dh_ortho".source =
+    config.services.xserver.xkb.extraLayouts.ru_colemak_dh_ortho.symbolsFile;
+
   services.xserver = {
     enable = true;
 
     xkb = {
-      layout = "us, ru";
-      variant = ",phonetic";
+      layout = "us,ru_colemak_dh_ortho";
+      variant = "colemak_dh_ortho,";
+
+      extraLayouts.ru_colemak_dh_ortho = {
+        description = "Russian (Colemak-DH Matrix phonetic)";
+        languages = [ "rus" ];
+        symbolsFile = ../../config/xkb/symbols/ru_colemak_dh_ortho;
+      };
     };
   };
 

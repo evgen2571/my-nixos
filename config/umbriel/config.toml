@@ -28,9 +28,9 @@ default_display = "tabbed"
 back_and_forth = true
 
 [input.keyboard]
-layout = "us,ru"
-variant = ",phonetic"
-options = "grp:alt_shift_toggle,caps:swapescape"
+layout = "us,ru_colemak_dh_ortho"
+variant = "colemak_dh_ortho,"
+options = "grp:alt_shift_toggle"
 repeat_delay = 250
 repeat_rate = 35
 

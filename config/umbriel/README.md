@@ -15,6 +15,10 @@ it owns outputs, named workspace order, and startup applications.
 dialog rules, including exclusions that keep dialogs on their current workspace.
 `scratchpads.toml` assigns the floating utilities below.
 
+Umbriel, Niri, and the greeter default to Colemak-DH Ortholinear. Alt+Shift
+switches to Russian phonetic on the same Matrix positions. Caps Lock and Escape
+keep their standard behavior.
+
 Animations use a subtle 98% window entrance over 140 ms and a 90 ms closing fade.
 Movement, resizing, workspace switching, and overview use fast springs without
 overshoot; moves and resizes share a curve to settle together. Scratchpads fade

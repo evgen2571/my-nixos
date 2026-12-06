@@ -60,6 +60,10 @@ umbriel_overview_type_to_launch_enabled = true
 [shell.greeter_sync]
 auto_sync = true
 
+[shell.keyboard_layout.custom_labels]
+"English (Colemak-DH Ortholinear)" = "US"
+"Russian (Colemak-DH Matrix phonetic)" = "Russian"
+
 [shell.panel]
 clipboard_placement = "attached"
 floating_offset = 4
