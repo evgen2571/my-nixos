@@ -52,5 +52,20 @@ dry-server *flags:
 switch-server *flags:
     bash lib/nixos-command.sh switch nixos-server "$@"
 
+keyboard-info:
+    nix run .#sofle-tools -- info
+
+keyboard-backup *args:
+    nix run .#sofle-tools -- backup "$@"
+
+keyboard-restore backup:
+    nix run .#sofle-tools -- restore "$@"
+
+keyboard-build:
+    nix build .#sofle-firmware --out-link result-sofle
+
+keyboard-flash *args:
+    nix run .#sofle-tools -- flash "$@"
+
 update:
     @token="$(gh auth token)" && NIX_CONFIG="access-tokens = github.com=$token" nix flake update
