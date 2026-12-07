@@ -35,6 +35,7 @@ stdenvNoCC.mkDerivation {
     install -m 644 ${./oled.c} "$keymap/oled.c"
     cat ${./oled.h} >> "$keymap/config.h"
     cat ${./rules.mk} >> "$keymap/rules.mk"
+    cat ${./capabilities.c} >> quantum/nvm/eeprom/nvm_dynamic_keymap.c
 
     # Keep QMK's printable ASCII glyphs and drop the unused logo glyphs.
     python3 - <<'PY'
@@ -53,13 +54,33 @@ stdenvNoCC.mkDerivation {
   buildPhase = ''
     runHook preBuild
     export QMK_HOME="$PWD"
-    make -j"$NIX_BUILD_CORES" sofle/rev1:vial SKIP_VERSION=yes
+    make -j"$NIX_BUILD_CORES" sofle/rev1:vial SKIP_VERSION=yes \
+      EXTRALDFLAGS=-Wl,--undefined=sofle_capabilities
     runHook postBuild
   '';
 
   installPhase = ''
     runHook preInstall
     install -D -m 444 sofle_rev1_vial.hex "$out/sofle_rev1_vial.hex"
+    avr-objcopy --dump-section .eeprom=sofle-capabilities.bin .build/sofle_rev1_vial.elf
+    python3 - "$out/sofle_rev1_vial.hex" <<'PY'
+    import hashlib
+    import json
+    import struct
+    import sys
+    from pathlib import Path
+
+    fields = ("uid via_protocol vial_protocol rows cols layers encoders "
+              "macro macro_memory tap_dance combo key_override alt_repeat_key").split()
+    values = struct.unpack("<Q12H", Path("sofle-capabilities.bin").read_bytes())
+    capabilities = dict(zip(fields, values, strict=True))
+    capabilities["definition"] = json.loads(
+        Path("keyboards/sofle/rev1/keymaps/vial/vial.json").read_text()
+    )
+    image = Path(sys.argv[1])
+    capabilities["sha256"] = hashlib.sha256(image.read_bytes()).hexdigest()
+    image.with_suffix(".hex.json").write_text(json.dumps(capabilities, indent=2) + "\n")
+    PY
     runHook postInstall
   '';
 }

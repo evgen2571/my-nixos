@@ -4,13 +4,11 @@ The connected keyboard identifies as **JosefAdamcik Sofle** (`fc32:0287`,
 `bcdDevice 0001`). Its USB serial contains Vial’s discovery marker and its
 32-byte raw HID interface uses usage page `ff60`, usage `61`.
 
-The [upstream Sofle documentation][sofle] maps this USB ID to `sofle/rev1`.
-That target covers Sofle v1, v2 and non-Keyhive RGB PCBs. It defaults to a
-16 MHz ATmega32U4 Pro Micro with the Caterina bootloader. The connected boards’
-physical revision, controllers, clocks and bootloaders still need verification
-on **both** halves. These descriptors are supplied by the running firmware.
-Sofle Choc, Keyhive, RP2040, 8 MHz AVR and other bootloader variants need their
-own targets or settings.
+**The current keyboard is incompatible with the AVR candidate in this repo.**
+The live macro buffer alone exceeds the ATmega32U4’s 1 KiB of EEPROM. The USB
+identity and Vial UID match the [upstream Sofle target][sofle], and firmware can
+reuse those identifiers on different hardware. Confirm both halves and identify
+the manufacturer image before selecting a first-flash target.
 
 ## Detect and back up the keyboard
 
@@ -24,18 +22,25 @@ just keyboard-backup ../my-nixos-private
 The info command reads the Vial UID, firmware protocols, matrix, layers,
 encoders and dynamic capacities. The backup command uses Vial’s own
 `.vil` serializer and stores a new dated `layout-*.vil.sops.json` in
-`config/sofle/` in the private checkout. The encrypted payload includes keys,
-layers, encoder bindings, macros, layout options and supported dynamic features.
-Commit snapshots in the private checkout. Vial macros can include personal
-text, and private flake sources enter the Nix store.
+`config/sofle/` in the private checkout with mode `0600`. It includes keys,
+layers, encoder bindings, macros, layout options, dynamic entries, QMK settings
+and an extension with the Vial lighting state. The command decrypts the saved
+file and compares it byte for byte with the export in memory. If decryption
+fails, the printed path still contains the encrypted snapshot. Verify it with
+`sops decrypt --input-type json --output-type binary "$backup" >/dev/null`
+once the admin identity is available.
 
 The checkout can be passed explicitly or selected with
 `MY_NIXOS_KEYBOARD_PRIVATE`. The command also accepts a local
 `MY_NIXOS_PRIVATE` checkout and otherwise uses the sibling
 `../my-nixos-private`. The private checkout needs the Sofle SOPS creation
 rule. Encryption uses its admin recipient and restoration requires access to
-that admin age identity. Set `SOPS_AGE_KEY_FILE` if it is outside SOPS’s
-standard key locations. Backups and restores run on the desktop as your user.
+that admin age identity. Set `SOPS_AGE_KEY_FILE` for the invocation if it is
+outside SOPS’s standard key locations. Check that the checkout’s origin is
+private and commit only the encrypted snapshot there. Keep plaintext layouts,
+identities, and raw firmware dumps outside either checkout. Vial macros can
+include personal text, and private flake sources enter the Nix store. Backups
+and restores run on the desktop as your user.
 
 ### Linux access
 
@@ -46,6 +51,12 @@ still worked. Vial probes the separate raw HID interface with read/write access
 and filters it out when opening it fails. The package override updates the
 existing rule to mode `0660` with group `root`, so the active-seat ACL can
 remain effective even when the device mode is reapplied.
+
+After reconnecting, the desktop user could open the Sofle’s raw HID interface
+read/write and had an effective `rw-` ACL. The active NixOS generation still
+shipped the old rule. The packaged replacement passed `udevadm verify` for
+both the HID and Caterina rules. Confirm that the replacement is active after a
+normal update, then reconnect and check the ACL again.
 
 After applying the normal NixOS update, unplug and reconnect the USB cable and
 rerun `just keyboard-info`. If needed, use `getfacl /dev/hidrawN` on the
@@ -61,25 +72,44 @@ encoders, macros and dynamic entries from a terminal. Its device selector is
 the product ID. The commands here use pinned Vial GUI protocol code and
 Vial’s native serializer, with selection by USB vendor, product and raw HID
 usage. Restore checks the backup against the connected UID, protocol versions,
-matrix, encoders and dynamic capacities before it writes. The Vial GUI remains
-available for editing the layout and unlocking the keyboard.
+matrix, encoders, dynamic capacities and lighting before it writes. The Vial
+GUI remains available for editing the layout and unlocking the keyboard.
 
 ## Build and customize
 
 ```sh
 just keyboard-build
 sha256sum result-sofle/sofle_rev1_vial.hex
+just keyboard-check result-sofle/sofle_rev1_vial.hex
+just keyboard-check result-sofle/sofle_rev1_vial.hex "$backup"
 ```
 
 [firmware.nix](firmware.nix) pins Vial-QMK and the LUFA revision it uses.
 The public flake lock pins Nixpkgs, which supplies the QMK CLI and AVR
-toolchain for that build. The build reuses the upstream Vial definition,
-UID, unlock chord and generic fallback keymap. Vial runs over VIA protocol 9
-and Vial protocol 6, with a 10×6 matrix, four layers, two encoders, 16 macro
-slots sharing 391 bytes, and eight Tap Dance entries. The ATmega32U4 candidate
-omits QMK Mouse Keys to fit the Caterina application area. The inherited
-upstream target omits RGB, Vial Combo, Key Override and QMK Settings. Verify
-that your layout fits these capabilities.
+toolchain. The build reuses the upstream definition, UID, unlock chord and
+fallback keymap. It saves a capability manifest next to the HEX using the
+compiled geometry, slot counts and EEPROM limits. Use the Nix build output
+through `result-sofle` so both files come from the same immutable directory.
+`keyboard-check` compares the live layout or an encrypted snapshot against the
+manifest and checks the Vial serialization in memory. `keyboard-flash` also
+compares the encrypted backup to a fresh read of the connected half before
+waiting for a bootloader.
+
+| Capability | Live keyboard | AVR candidate |
+| --- | ---: | ---: |
+| VIA / Vial protocol | 9 / 6 | 9 / 6 |
+| Matrix / encoders | 10×6 / 2 | 10×6 / 2 |
+| Dynamic layers | 6 | 4 |
+| Macro slots / buffer bytes | 16 / 2,612 | 16 / 391 |
+| Tap Dance slots | 32 | 8 |
+| Combo slots | 32 | 0 |
+| Key Override / Alt Repeat Key slots | 0 / 0 | 0 / 0 |
+| QMK settings | 21 | 0 |
+| VialRGB | Yes | No |
+
+The saved layout has empty macro, Tap Dance and Combo slots. The missing
+layers, QMK settings and VialRGB still block the candidate. A replacement should
+preserve these capabilities and use the exact controller and PCB pinout.
 
 [oled.h](oled.h) selects the renderer, rotation, brightness (0–255) and idle
 timeout (milliseconds, 0 to keep it on) independently per side. The default
@@ -93,32 +123,57 @@ input activity are synchronized from the USB half. The timeout follows key and
 encoder activity even when the animation is moving.
 
 Run `just keyboard-build` after changing the OLED sources. QMK checks the
-28,672-byte Caterina application limit during the build. The two halves must
-run matching firmware because the split protocol carries state for the displays.
+28,672-byte Caterina application limit during the build. The current candidate
+uses 28,370 bytes, leaving 302. A build with `OPT=z` used 28,380 bytes.
+`-mcall-prologues` left the size unchanged. Enabling Mouse Keys produced
+29,670 bytes, 998 over the limit. Recompressing the Vial definition saved at
+most eight bytes in the tested LZMA configurations. Treat the AVR budget as a
+constraint of this candidate. Confirm the live controller before spending time
+cutting features from an AVR build.
+
+The two halves must run matching firmware because the split protocol carries
+state for the displays.
 The build pins Vial’s EEPROM ID so that OLED edits keep the stored layout.
 The first flash from firmware with a different ID will initialize the layout
 from upstream defaults. Bump the ID in `firmware.nix` when changing the
 matrix or EEPROM layout, and plan to restore a compatible snapshot.
 
-## Flash only after hardware verification
+## Identify the hardware and recover the original image
 
-1. Make a fresh encrypted layout backup and confirm you can decrypt it. Keep a
-   known-good firmware image or its exact build inputs for recovery. Compare
-   `just keyboard-info` with the candidate’s capabilities above and check the
-   current layout for features the candidate omits.
-2. Read the PCB silkscreen and controller markings on each half. Confirm that
-   their pinout matches [`sofle/rev1`][board], that the controllers are 16 MHz
-   ATmega32U4 Pro Micros and that the OLEDs suit the target. For a bootloader
-   check, unplug USB before disconnecting the TRRS cable. Connect one half at
-   a time and watch `udevadm monitor --property --subsystem-match=tty`
-   while using the controller’s physical reset button. A Pro Micro may need
-   a quick double press. Avoid holding a
-   Bootmagic key at plug-in because that can clear EEPROM.
-3. This recipe accepts the 5 V/16 MHz Caterina ID `1b4f:9205` and the selected
-   `/dev/ttyACM*` port. The Vial module’s package grants active-seat access
-   to this Caterina serial device after the NixOS update.
-   The command requires the reviewed image’s SHA-256 and the encrypted backup.
-   Prepare a second keyboard for this step.
+1. Unplug USB before touching the TRRS cable. Read or photograph the PCB
+   silkscreen and revision and the controller board and chip markings on
+   **both halves**. Record any seller or kit name from the order or packaging.
+   For an AVR controller, read the oscillator marking as well. If the
+   markings are hidden, send photos of the accessible sides first.
+2. Ask the seller for the shipped binary for that PCB, controller and both
+   halves, or the exact source revision, target and build options. Ask how to
+   enter its bootloader without clearing EEPROM. The generic Sofle releases
+   and USB identifiers cannot identify a manufacturer image.
+3. If both controllers are confirmed RP2040, use their documented physical
+   BOOTSEL sequence with one half connected at a time. The RP2040 ROM normally
+   shows up as `2e8a:0003` / `RPI-RP2`. `picotool info -a` can read build
+   metadata. To copy an original, run
+   `picotool save -a -v /protected/directory/sofle-left.bin` with `umask 077`,
+   then repeat for the right half with its own filename. Keep the two SHA-256
+   hashes and the protected copies. Full dumps can include the emulated EEPROM
+   and personal layout data. If readback is unavailable, obtain a recovery image
+   from the manufacturer before flashing. [Picotool documentation][picotool]
+
+## Flash a compatible AVR Sofle only
+
+For a confirmed 16 MHz ATmega32U4 board matching [`sofle/rev1`][board],
+obtain the original image or use controller-supported flash readback
+before the first write. Verify the supported Caterina ID `1b4f:9205`
+using `udevadm monitor --property --subsystem-match=tty` during the
+documented physical reset sequence. Avoid holding a Bootmagic key at plug-in
+because it can clear EEPROM. The package grants active-seat serial access
+to that bootloader after the NixOS update.
+
+Connect one isolated half in normal Vial mode and make its own fresh encrypted
+backup. Pass both live and backed-up compatibility checks. If either half
+cannot be read in Vial on its own, stop and check its board documentation.
+Prepare a second keyboard, the recovery image, and the reviewed candidate’s
+SHA-256.
 
 ```sh
 just keyboard-flash --confirmed-sofle-rev1 --sha256 "$reviewed_digest" \
@@ -127,7 +182,8 @@ just keyboard-flash --confirmed-sofle-rev1 --sha256 "$reviewed_digest" \
 
 Wait for the prompt, then enter Caterina on the selected half. The command
 waits up to 30 seconds for the chosen port and uses AVRDUDE flash verification.
-Repeat for the other half. Disconnect USB before reconnecting TRRS, then use
+Repeat the backup and checks for the other half before starting its flash.
+Disconnect USB before reconnecting TRRS, then use
 USB on the left side with the upstream handedness convention. Check both OLEDs,
 the encoders and keys before restoring anything.
 
@@ -141,16 +197,18 @@ Vial without unplugging the keyboard and restore from the selected snapshot:
 just keyboard-restore "$backup"
 ```
 
-Restore reads the written layout back and relocks the keyboard. An interrupted
+Restore reads the written layout and any captured lighting back and relocks
+the keyboard. Use a fresh snapshot to restore lighting. An interrupted
 write can leave a partly restored layout. Reconnect, inspect in Vial, and retry
 with the saved snapshot after confirming compatibility. If the command reports
 a UID, protocol, geometry or capacity mismatch, recover the matching firmware
 before restoring.
 
 If the firmware fails or only one half works, unplug USB, separate the halves
-and check each one independently. For a confirmed Caterina controller that
-still enumerates in bootloader mode, repeat the flash procedure with the
-verified known-good image for both halves, then restore its matching backup.
+and check each one independently. Use the manufacturer’s documented flashing
+procedure with the verified recovery images. The candidate flash recipe
+requires the Nix-built compatibility manifest. Restore the matching Vial
+snapshot once both halves work with their recovery images.
 If the controller cannot enter its documented bootloader, consult that
 controller’s recovery instructions before using a programmer. A NixOS rollback
 only changes the host generation.
@@ -158,3 +216,4 @@ only changes the host generation.
 [sofle]: https://github.com/vial-kb/vial-qmk/blob/dd43959ae5c08d8a28d38a1acf7b04e86b14a344/keyboards/sofle/readme.md
 [board]: https://github.com/vial-kb/vial-qmk/blob/dd43959ae5c08d8a28d38a1acf7b04e86b14a344/keyboards/sofle/rev1/keyboard.json
 [vitaly]: https://github.com/bskaplou/vitaly
+[picotool]: https://github.com/raspberrypi/picotool#save

@@ -64,6 +64,9 @@ keyboard-restore backup:
 keyboard-build:
     nix build .#sofle-firmware --out-link result-sofle
 
+keyboard-check firmware *args:
+    nix run .#sofle-tools -- check "$@"
+
 keyboard-flash *args:
     nix run .#sofle-tools -- flash "$@"
 
