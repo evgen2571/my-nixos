@@ -10,10 +10,13 @@
 #endif
 
 _Static_assert(offsetof(qmk_settings_proto_t, qsid) == 0, "QMK settings table changed");
+_Static_assert(WEAR_LEVELING_RP2040_FLASH_BASE % FLASH_SECTOR_SIZE == 0 &&
+                   WEAR_LEVELING_BACKING_SIZE % FLASH_SECTOR_SIZE == 0,
+               "Emulated EEPROM must use whole flash sectors");
 
 const struct {
     uint8_t uid[8];
-    uint16_t values[15];
+    uint16_t values[17];
 } sofle_capabilities __attribute__((used)) = {
     VIAL_KEYBOARD_UID,
     {
@@ -27,5 +30,7 @@ const struct {
 #else
         0,
 #endif
+        WEAR_LEVELING_RP2040_FLASH_BASE / FLASH_SECTOR_SIZE,
+        WEAR_LEVELING_BACKING_SIZE / FLASH_SECTOR_SIZE,
     },
 };

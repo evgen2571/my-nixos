@@ -42,6 +42,7 @@ writeShellApplication {
       }
       ''
         cp ${./manage.py} manage.py
+        cp ${./manifest.py} manifest.py
         cp ${./test_manage.py} test_manage.py
         ${python}/bin/python3 -B -m unittest test_manage test.test_macro test.test_keycode test.test_keyboard
         touch "$out"

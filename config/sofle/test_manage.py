@@ -2,7 +2,8 @@ import hashlib
 import json
 import os
 import unittest
-from contextlib import nullcontext
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
+from io import StringIO
 from struct import pack
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,8 +13,10 @@ from unittest.mock import Mock, patch
 from manage import (
     VOSKHOD_BOARD, bootloader_device, bootloader_info, candidate_keyboard,
     candidate_supports_keycode, check_firmware, checkout_path, initialize_qmk_settings,
-    preflight_restore, read_flash, restore_lighting, save_new, snapshot, validate_layout, validate_restore,
+    preflight_restore, read_flash, restore_lighting, save_backup, save_new, snapshot, validate_layout,
+    validate_restore, verify_firmware_backup,
 )
+from manifest import application_end
 
 
 class ManagementTest(unittest.TestCase):
@@ -33,6 +36,41 @@ class ManagementTest(unittest.TestCase):
                 save_new(target, b"second")
             self.assertEqual(target.read_bytes(), b"first")
             self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+
+    def test_backup_stdout_is_only_the_saved_path(self):
+        stdout, stderr = StringIO(), StringIO()
+        with (
+            TemporaryDirectory() as directory,
+            patch("manage.subprocess.run", return_value=SimpleNamespace(stdout=b"encrypted")),
+            patch("manage.decrypt_backup", return_value=b"capture"),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            save_backup(Path(directory), "layout-{stamp}.vil.sops.json", b"capture")
+            path = Path(stdout.getvalue().strip())
+            self.assertEqual(path.read_bytes(), b"encrypted")
+            self.assertIn("verified", stderr.getvalue())
+
+    def test_flash_verification_can_require_the_recorded_digest(self):
+        data = bytes(2 << 20)
+        digest = hashlib.sha256(data).hexdigest()
+        with patch("manage.decrypt_backup", return_value=data), redirect_stdout(StringIO()):
+            verify_firmware_backup(Path("flash-left.bin.sops.json"), digest)
+            with self.assertRaisesRegex(ValueError, "SHA-256 differs"):
+                verify_firmware_backup(Path("flash-left.bin.sops.json"), "0" * 64)
+
+    def test_uf2_requires_rp2040_pages_and_protects_the_eeprom_sector(self):
+        def image(family):
+            header = pack("<8I", 0x0A324655, 0x9E5D5157, 0x2000, 0x10000000, 256, 0, 1, family)
+            return header.ljust(508, b"\0") + pack("<I", 0x0AB16F30)
+
+        payload = image(0xE48BFF56)
+        self.assertEqual(application_end(payload, 0x10001000), 0x10000100)
+        with self.assertRaisesRegex(ValueError, "EEPROM"):
+            application_end(payload, 0x10000000)
+        for invalid in (b"", image(0), payload[:-1], payload + payload):
+            with self.subTest(length=len(invalid)), self.assertRaisesRegex(ValueError, "UF2"):
+                application_end(invalid, 0x10001000)
 
     def test_remote_input_is_not_a_writable_checkout(self):
         with self.assertRaisesRegex(ValueError, "local checkout"):
@@ -110,6 +148,8 @@ class ManagementTest(unittest.TestCase):
             image = root / f"sofle-voskhod-{side}.uf2"
             caps = json.loads(image.with_suffix(".uf2.json").read_text())
             self.assertEqual(caps["side"], side)
+            self.assertEqual(caps["flash"]["eeprom_start"], 0x101FE000)
+            self.assertEqual(caps["flash"]["eeprom_end"], 0x10200000)
             kb = candidate_keyboard(caps)
             saved = snapshot(kb)
             self.assertEqual(kb.macro_memory, 2612)
@@ -136,11 +176,12 @@ class ManagementTest(unittest.TestCase):
 
     def test_check_rejects_stale_backup_before_simulating_firmware(self):
         with TemporaryDirectory() as directory:
-            firmware = Path(directory) / "candidate.uf2"
+            firmware = Path(directory) / "sofle-voskhod-left.uf2"
             firmware.write_bytes(b"candidate")
             digest = hashlib.sha256(firmware.read_bytes()).hexdigest()
             firmware.with_suffix(".uf2.json").write_text(json.dumps({
                 "sha256": digest, "board": VOSKHOD_BOARD, "side": "left",
+                "flash": {"application_end": 0x10000100, "eeprom_start": 0x101FE000, "eeprom_end": 0x10200000},
             }))
             with (
                 patch("manage.FIRMWARE_STORE", Path(directory)),
