@@ -4,6 +4,8 @@ My desktop and editor notes are in [Umbriel](umbriel/README.md), [Niri](niri/REA
 [Noctalia](noctalia/README.md), [Neovim](nvim/README.md), and [Zen](zen/README.md).
 The [modules](../modules/README.md) enable these configs for each host.
 
+The [Sofle notes](sofle/README.md) cover Vial, display firmware and layout backups.
+
 ## Terminal workflow
 
 I use Kitty with Fish, tmux, and Neovim. In [Fish](fish/config.fish), `cd` uses
