@@ -73,7 +73,7 @@ keyboard-bootloader-info *args:
 keyboard-firmware-backup side *args:
     nix run .#sofle-tools -- firmware-backup "$@"
 
-keyboard-firmware-verify backup:
+keyboard-firmware-verify backup *args:
     nix run .#sofle-tools -- firmware-verify "$@"
 
 update:

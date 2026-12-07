@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 from contextlib import contextmanager
 from copy import copy, deepcopy
 from datetime import datetime, timezone
@@ -160,7 +161,7 @@ def save_backup(root, name, data):
     print(target, flush=True)
     if decrypt_backup(target) != data:
         raise ValueError("The decrypted Sofle backup differs from the captured bytes")
-    print("Encrypted backup verified against the capture.")
+    print("Encrypted backup verified against the capture.", file=sys.stderr)
 
 
 def decrypt_backup(path):
@@ -202,7 +203,9 @@ def bootloader_device():
 def bootloader_info(stock):
     if stock is None:
         # Device information (-d and -a) runs a flash-ID helper on the RP2040.
-        subprocess.run(["picotool", "info", "-b", "-p", "-m", "-l", *bootloader_device()], check=True)
+        selection = bootloader_device()
+        subprocess.run(["picotool", "info", "-b", "-p", "-m", "-l", *selection], check=True)
+        print("BOOTSEL selector:", " ".join(selection))
         return
     if stock.suffix != ".uf2" or not stock.is_file():
         raise ValueError("Select one of the pinned VOSKHOD v2 stock UF2s")
@@ -222,6 +225,7 @@ def bootloader_info(stock):
         except subprocess.CalledProcessError:
             raise ValueError("Picotool could not verify a match with the stock UF2") from None
     print(f"The selected BOOTSEL device matches the published VOSKHOD v2 {side} UF2.")
+    print("BOOTSEL selector:", " ".join(selection))
 
 
 def read_flash(selection):
@@ -239,10 +243,13 @@ def read_flash(selection):
         return capture.read()
 
 
-def flash_digest(data):
-    if not (2 * 1024 * 1024 <= len(data) <= 16 * 1024 * 1024 and len(data) % 4096 == 0):
+def flash_digest(data, expected=None):
+    if len(data) not in (2 << 20, 4 << 20, 8 << 20, 16 << 20):
         raise ValueError("The flash dump length is outside the expected VOSKHOD RP2040 range")
-    return f"{len(data)} bytes, SHA-256 {hashlib.sha256(data).hexdigest()}"
+    digest = hashlib.sha256(data).hexdigest()
+    if expected is not None and digest != expected:
+        raise ValueError("Flash capture SHA-256 differs from the recorded backup")
+    return f"{len(data)} bytes, SHA-256 {digest}"
 
 
 def backup_firmware(side, checkout):
@@ -250,13 +257,13 @@ def backup_firmware(side, checkout):
     data = read_flash(bootloader_device())
     digest = flash_digest(data)
     save_backup(root, f"flash-{side}-{{stamp}}.bin.sops.json", data)
-    print(f"Verified {side} flash, {digest}")
+    print(f"Verified {side} flash capture, {digest}", file=sys.stderr)
 
 
-def verify_firmware_backup(path):
+def verify_firmware_backup(path, digest=None):
     if not path.name.endswith(".bin.sops.json"):
         raise ValueError("Select an encrypted .bin.sops.json flash dump")
-    print(f"Verified flash backup, {flash_digest(decrypt_backup(path))}")
+    print(f"Verified flash backup, {flash_digest(decrypt_backup(path), digest)}")
 
 
 def layout_shape(value):
@@ -518,8 +525,13 @@ def check_firmware(firmware, backup_path=None, digest=None, match_live=False):
     caps = json.loads(manifest.read_text())
     if actual != caps.get("sha256"):
         raise ValueError("Candidate capabilities do not match the firmware SHA-256")
-    if caps.get("board") != VOSKHOD_BOARD or caps.get("side") not in ("left", "right"):
+    side = caps.get("side")
+    if (caps.get("board") != VOSKHOD_BOARD or side not in ("left", "right")
+            or firmware.name != f"sofle-voskhod-{side}.uf2"):
         raise ValueError("Candidate lacks the VOSKHOD RP2040 board and half identity")
+    flash = caps.get("flash")
+    if not isinstance(flash, dict) or flash.keys() != {"application_end", "eeprom_start", "eeprom_end"}:
+        raise ValueError("Candidate lacks the RP2040 flash range check. Run just keyboard-build.")
 
     saved = None
     if backup_path is not None:
@@ -538,7 +550,8 @@ def check_firmware(firmware, backup_path=None, digest=None, match_live=False):
     initialize_qmk_settings()
     kb = candidate_keyboard(caps)
     validate_restore(kb, json.dumps(saved).encode(), candidate=True)
-    print(f"Vial snapshot is compatible with the {caps['side']} VOSKHOD candidate. Confirm hardware and recovery separately.")
+    print(f"Vial snapshot is compatible with the {side} VOSKHOD candidate.")
+    print(f"UF2 ends at {flash['application_end']:#010x}, before EEPROM at {flash['eeprom_start']:#010x}.")
 
 
 def info():
@@ -570,6 +583,7 @@ def main():
     dump.add_argument("checkout", nargs="?")
     verify = commands.add_parser("firmware-verify", help="authenticate a saved flash dump and print its digest")
     verify.add_argument("backup", type=Path)
+    verify.add_argument("--sha256", help="require the SHA-256 recorded at capture")
     check = commands.add_parser("check", help="compare a live or backed-up layout to the candidate without writes")
     check.add_argument("firmware", type=Path)
     check.add_argument("backup", type=Path, nargs="?")
@@ -588,7 +602,7 @@ def main():
         elif args.command == "firmware-backup":
             backup_firmware(args.side, args.checkout)
         elif args.command == "firmware-verify":
-            verify_firmware_backup(args.backup)
+            verify_firmware_backup(args.backup, args.sha256)
         elif args.command == "check":
             check_firmware(args.firmware, args.backup, args.sha256, args.match_live)
         else:

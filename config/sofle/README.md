@@ -4,16 +4,18 @@ The VOSKHOD manual for Ozon item `3159254243` specifies RP2040, 128×32 OLEDs,
 VIA/Vial, six layers, a TRRS split, and 5 V USB at up to 150 mA. The live
 application identifies as JosefAdamcik Sofle (`fc32:0287`). VOSKHOD's v2 source
 and both published v2 images share the same 10×6 Vial definition with VialRGB.
-The installed program and PCB silkscreen revision still need confirmation.
+Both original applications matched their corresponding v2 UF2 in BOOTSEL.
+The exact PCB silkscreen revision remains unverified.
 [Product][product] · [VOSKHOD firmware and instructions][stock]
 
 ## Board and firmware identification
 
 [The pinned VOSKHOD source][source] builds
 `voskhod_kb/sofle/rev1:voskhod` with `CONVERT_TO=rp2040_ce`. The two
-images use the same keyboard definition and initialize opposite `EE_HANDS`
-values. Either half can be the USB master. The published source resolves to
-this wiring for both halves:
+images use the same keyboard definition and correct the local `EE_HANDS`
+byte on boot when it disagrees with that image. Either half can be the USB
+master, and each reads Vial state from its own flash. The published source
+resolves to this wiring for both halves:
 
 | Subsystem | VOSKHOD v2 source |
 | --- | --- |
@@ -81,8 +83,8 @@ just keyboard-bootloader-info --stock-uf2 /path/to/sofle_voskhod_left_v2.uf2
    and the right stock UF2. Unplug USB before reconnecting TRRS.
 5. Authenticate each saved `flash-left-*.bin.sops.json` and
    `flash-right-*.bin.sops.json` with
-   `just keyboard-firmware-verify /path/to/snapshot.bin.sops.json`.
-   Confirm the byte count and SHA-256 printed at capture, then commit both
+   `just keyboard-firmware-verify /path/to/snapshot.bin.sops.json --sha256 "$capture_sha256"`.
+   Use the SHA-256 printed at capture for that half, then commit both
    encrypted files in the private checkout.
 
 The backup command requires exactly one RP2040 ROM device. It uses
@@ -94,33 +96,75 @@ use BOOTSEL as entered by the operator. [Picotool documentation][picotool]
 
 You supply the side label when capturing. Compare the label with the side
 reported by the pinned stock UF2 comparison before committing. A capture
-smaller than the VOSKHOD target’s 2 MiB flash is an error.
+smaller than the VOSKHOD firmware's configured 2 MiB is an error.
+
+### Capture size and physical flash
+
+The RP2040 maps external flash into a 16 MiB XIP window
+(`0x10000000` through `0x10ffffff`). Picotool 2.2.0-a4 guesses the
+capture range by comparing the first 512 bytes with copies at descending
+power-of-two offsets. A difference at +8 MiB gives a 16 MiB capture.
+Both verified originals contain the stock app and non-erased data in the
+configured EEPROM region `0x101fe000`–`0x101fffff`. All 14 MiB beyond the
+first 2 MiB read as `0xff`. The same result is possible with a larger erased
+chip or an out-of-range read on a smaller chip.
+
+Confirm physical capacity with VOSKHOD's part specification, a visible chip
+marking and its datasheet, or a read-only JEDEC density/SFDP query with
+vendor-approved tooling. Picotool's flash ID is a unique identifier.
+Keep the original authenticated captures as read, and use the stock UF2
+recovery below while the chip capacity is unknown. [RP2040 datasheet][rp2040]
+· [Picotool size heuristic][size-guess]
 
 ### Linux access
 
 The Vial package sets the application HID rule to group `root` and mode
 `0660` so the active-seat ACL stays effective when the mode is reapplied.
 It also grants active-seat access to the RP2040 ROM USB node. After applying
-the NixOS update, unplug and reconnect before testing. The HID node path is
-reported by `just keyboard-info` when access fails. If necessary, inspect
+the NixOS update, reconnect normally and run `just keyboard-info` as the
+active local user. Repeat with one isolated half in BOOTSEL and run
+`just keyboard-bootloader-info`. Both should work without sudo or a
+temporary ACL. The HID node path is reported by `just keyboard-info`.
+If necessary, inspect
 `getfacl /dev/hidrawN` or the BOOTSEL `/dev/bus/usb/BBB/DDD` path shown by
 the command. When a system update is pending, the desktop user can use
 `sudo setfacl -m "u:$(id -un):rw" <confirmed-device-node>` on that exact node.
 The ACL is temporary and the device node number can change on reconnect.
 
-## Build and check the custom pair
+## Prepare the first custom flash
 
 ```sh
 just keyboard-build
-sha256sum result-sofle/*.uf2
-just keyboard-check result-sofle/sofle-voskhod-left.uf2 "$layout_backup" --match-live
+firmware_dir=$(realpath result-sofle)
+sha256sum "$firmware_dir"/*.uf2
 ```
 
 [firmware.nix](firmware.nix) pins the VOSKHOD fork and its required
 submodules. It builds separate left and right UF2s without running the
-manufacturer’s deployment goals. Each UF2 has a manifest derived from
-the linked firmware and tied to the image by SHA-256. Use both files from
-the immutable `result-sofle` build output.
+manufacturer’s deployment goals. Each UF2 has a SHA-256-bound manifest
+derived from the linked image. The build validates the RP2040 UF2 family,
+the contiguous application pages, and the 4 KiB erase boundary before
+emulated EEPROM. Use both sides from the same immutable output.
+
+Complete these checks before any writes.
+
+1. Authenticate both archived flash captures against their recorded SHA-256.
+   Keep both pinned stock UF2s, verify them against their respective original
+   half in BOOTSEL, and record their local hashes for recovery.
+2. With both halves joined over TRRS and running stock, take a fresh encrypted
+   layout snapshot from each side as USB master. Power off before moving USB
+   to the other half. Label the two snapshot paths and commit them privately.
+   Run this for each master before moving USB. Set `side` to `left` or
+   `right` and `candidate_sha256` to that image's reviewed hash.
+
+   ```sh
+   layout_backup=$(just keyboard-backup ../my-nixos-private) &&
+     just keyboard-check "$firmware_dir/sofle-voskhod-$side.uf2" \
+       "$layout_backup" --match-live --sha256 "$candidate_sha256"
+   ```
+
+3. Stop if either check fails or any side, image hash, or backup is uncertain.
+   Keep the image paths and hashes fixed through the rest of the procedure.
 
 The checks compare the Vial UID, protocols, matrix, key and encoder layout,
 dynamic capacities, QMK setting IDs, Vial definition fingerprint, macro
@@ -131,13 +175,45 @@ The command also checks key and macro serialization in memory. Omit
 `"$layout_backup" --match-live` to check just the live keyboard. Use a fresh
 encrypted snapshot alone for an offline check.
 
-The check establishes Vial compatibility. Confirm the installed program or
-PCB and keep both verified original flash dumps before any future flash.
-Vial initializes its storage on boot when the stored build ID differs from
-the image’s ID. Treat the first custom boot as a layout and settings reset.
-Subsequent OLED-only builds keep the pinned ID. Both halves must run the same
-revision of the custom split protocol. This workflow prepares and checks
-images with read-only hardware commands. It has no firmware deployment command.
+Vial initializes its dynamic storage when the stored build ID differs from
+the running image's ID. Treat the first custom boot and the first stock boot
+after recovery as resets, even though the UF2 loader avoids the EEPROM sectors.
+Subsequent OLED-only builds keep the pinned ID. Changes to Vial EEPROM
+layout require a new build ID and a fresh backup and compatibility check.
+
+## Flash the reviewed pair
+
+Use this section only when the final OLED build is ready and flashing is
+authorized. Isolate one physical half using the BOOTSEL procedure above.
+Verify it against its stock UF2 immediately before writing, and copy the USB
+bus and address printed by that check. Keep the same device connected until
+readback completes. Set `candidate` to that half's reviewed Nix store UF2
+and `stock_image` to its pinned stock UF2.
+
+```sh
+just keyboard-bootloader-info --stock-uf2 "$stock_image"
+```
+
+Continue only if the stock match reports the expected side. Set `bus` and
+`address` to the values from that successful check.
+
+```sh
+nix shell --inputs-from . nixpkgs#picotool -c picotool load -v "$candidate" -t uf2 \
+  --bus "$bus" --address "$address" --vid 0x2e8a --pid 0x0003
+```
+
+`load -v` programs and reads back the application sectors, leaving the half
+in BOOTSEL. On failure, stop. Keep the halves apart, re-identify the affected
+half and use recovery below if a write may have begun. Power off after each
+success. Reconnect TRRS with USB unplugged only after both halves have passed
+verification on the same pair of builds.
+
+Boot with one side as USB master. Check `just keyboard-info`, both matrices
+and encoders, both OLEDs, and lighting. Restore that master's matching
+snapshot as described below. Keep TRRS connected and move USB to the other
+side, then repeat the checks and restore. Vial's physical unlock keys are
+on the left matrix, so keep both halves connected when restoring with the
+right acting as master.
 
 ### OLED customization
 
@@ -163,9 +239,25 @@ just keyboard-restore "$layout_backup"
 Restore checks the snapshot before writing, verifies the readback and relocks
 the keyboard. If the write is interrupted, reconnect, inspect the layout in
 Vial and retry with the saved snapshot after confirming compatibility.
-For original firmware recovery, retain each full flash dump for its own half
-and follow the vendor’s controller-specific recovery instructions.
-[Vendor support][vendor-support]
+
+## Recover the original firmware
+
+Recheck the retained stock UF2 hashes from preflight. With USB power off,
+disconnect TRRS. For each physically identified half, enter BOOTSEL and run
+`just keyboard-bootloader-info` to verify that there is exactly one ROM
+device. Use the printed USB bus and
+address with the same `picotool load -v` command, substituting the pinned
+stock UF2 for that side. Then run
+`just keyboard-bootloader-info --stock-uf2 "$stock_image"` to verify the
+restored stock application before unplugging. Rejoin the unpowered halves
+after both verify and restore each USB master's matching pre-flash Vial
+snapshot.
+
+Stock plus Vial restores the original application and exported settings.
+For raw recovery of additional persistent data, authenticate the same half's
+archived capture against its recorded hash and confirm the physical flash
+size and the safe restore range with VOSKHOD first. Avoid whole-chip erase,
+flash-nuke images, and writing the complete 16 MiB capture. [Vendor support][vendor-support]
 
 [product]: https://ozon.by/product/3159254243/
 [stock]: https://github.com/Voskhod-keyboard/Voskhod-keyboards/tree/6eb6030ea6ab3531634830813c98ae5611fe683a/%D0%9F%D1%80%D0%BE%D1%88%D0%B8%D0%B2%D0%BA%D0%B8/Sofle
@@ -173,4 +265,6 @@ and follow the vendor’s controller-specific recovery instructions.
 [board]: https://github.com/Voskhod-keyboard/voskhod-vial-qmk/tree/6e687c249466268f6e378925ae97438de376226b/keyboards/voskhod_kb/sofle
 [pins]: https://github.com/Voskhod-keyboard/voskhod-vial-qmk/tree/6e687c249466268f6e378925ae97438de376226b/platforms/chibios/converters/promicro_to_rp2040_ce
 [picotool]: https://github.com/raspberrypi/picotool#save
+[size-guess]: https://github.com/raspberrypi/picotool/blob/2.2.0-a4/main.cpp#L2840
+[rp2040]: https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf
 [vendor-support]: https://github.com/Voskhod-keyboard/Voskhod-keyboards#поддержка
