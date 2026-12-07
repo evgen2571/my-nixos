@@ -56,9 +56,9 @@ in
       # The group mode bits are the ACL mask. Keep active-seat access effective.
       substituteInPlace "$out/etc/udev/rules.d/59-vial.rules" \
         --replace-fail 'MODE="0600"' 'GROUP="root", MODE="0660"'
-      # The supported Caterina bootloader exposes a serial port.
+      # RP2040 ROM access for picotool is separate from application HID access.
       cat >> "$out/etc/udev/rules.d/59-vial.rules" <<'EOF'
-      SUBSYSTEM=="tty", KERNEL=="ttyACM[0-9]*", SUBSYSTEMS=="usb", ATTRS{idVendor}=="1b4f", ATTRS{idProduct}=="9205", MODE="0660", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+      SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="2e8a", ATTR{idProduct}=="0003", GROUP="root", MODE="0660", TAG+="uaccess"
       EOF
     '';
   });

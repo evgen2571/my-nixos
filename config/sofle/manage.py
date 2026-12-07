@@ -2,9 +2,7 @@ import argparse
 import hashlib
 import json
 import os
-import re
 import subprocess
-import time
 from contextlib import contextmanager
 from copy import copy, deepcopy
 from datetime import datetime, timezone
@@ -17,6 +15,12 @@ from types import SimpleNamespace
 VIAL_REPORT = bytes.fromhex("06 60 ff 09 61 a1 01")
 DYNAMIC_FIELDS = ("macro", "tap_dance", "combo", "key_override", "alt_repeat_key")
 FIRMWARE_STORE = Path("/nix/store")
+USB_DEVICES = Path("/sys/bus/usb/devices")
+VOSKHOD_BOARD = "voskhod_kb/sofle/rev1:voskhod:rp2040_ce"
+STOCK_UF2_SIDES = {
+    "c3f11fb3e68c4a939d1d36b5bb61711de5607246623eef3ddcea8575d61cab54": "left",
+    "07c40e67d7279c149dea53beb4172e044dc67e56b96e329f0389bd4aef5dbf60": "right",
+}
 
 
 def usb_parent(path):
@@ -116,41 +120,50 @@ def lighting_state(kb):
     return lighting
 
 
+def vial_capabilities(kb):
+    definition = json.dumps(kb.definition, sort_keys=True, separators=(",", ":")).encode()
+    return {
+        "definition_sha256": hashlib.sha256(definition).hexdigest(),
+        "macro_memory": kb.macro_memory,
+        "vialrgb": {
+            "protocol": kb.rgb_version,
+            "brightness": kb.rgb_maximum_brightness,
+            "effects": sorted(kb.rgb_supported_effects),
+        } if kb.lighting_vialrgb else None,
+    }
+
+
 def snapshot(kb):
     state = json.loads(kb.save_layout())
     # Vial ignores extra top-level fields in its native layout format.
     state["sofle"] = {
         "lighting": lighting_state(kb),
         "unexported_settings": sorted(kb.supported_settings.difference(kb.settings)),
+        "capabilities": vial_capabilities(kb),
     }
     return state
 
 
-def backup(checkout):
-    root = checkout_path(checkout)
+def save_backup(root, name, data):
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    relative = Path("config/sofle") / f"layout-{stamp}.vil.sops.json"
+    relative = Path("config/sofle") / name.format(stamp=stamp)
     target = root / relative
     if target.resolve() != target:
         raise ValueError("The private Sofle backup path must be inside the checkout without symlinks")
-    with keyboard() as (kb, _):
-        data = json.dumps(snapshot(kb)).encode()
     encrypted = subprocess.run(
-        ["sops", "encrypt", "--input-type", "binary", "--output-type", "json",
+        ["sops", "--config", root / ".sops.yaml", "encrypt", "--input-type", "binary", "--output-type", "json",
          "--filename-override", relative, "/dev/stdin"],
         cwd=root, input=data, capture_output=True, check=True,
     ).stdout
     target.parent.mkdir(parents=True, exist_ok=True)
     save_new(target, encrypted)
     print(target, flush=True)
-    if read_backup(target) != data:
-        raise ValueError("The decrypted Sofle snapshot differs from the live export")
-    print("Encrypted backup verified against the live export.")
+    if decrypt_backup(target) != data:
+        raise ValueError("The decrypted Sofle backup differs from the captured bytes")
+    print("Encrypted backup verified against the capture.")
 
 
-def read_backup(path):
-    if not path.name.endswith(".vil.sops.json"):
-        raise ValueError("Select an encrypted .vil.sops.json snapshot")
+def decrypt_backup(path):
     try:
         return subprocess.run(
             ["sops", "decrypt", "--input-type", "json", "--output-type", "binary", path],
@@ -158,6 +171,92 @@ def read_backup(path):
         ).stdout
     except subprocess.CalledProcessError:
         raise ValueError("SOPS could not verify the snapshot. Check the admin age identity and file integrity.") from None
+
+
+def read_backup(path):
+    if not path.name.endswith(".vil.sops.json"):
+        raise ValueError("Select an encrypted .vil.sops.json snapshot")
+    return decrypt_backup(path)
+
+
+def backup(checkout):
+    root = checkout_path(checkout)
+    with keyboard() as (kb, _):
+        data = json.dumps(snapshot(kb)).encode()
+    save_backup(root, "layout-{stamp}.vil.sops.json", data)
+
+
+def bootloader_device():
+    devices = [node for node in USB_DEVICES.iterdir()
+               if (node / "idVendor").is_file() and usb_id(node) == "2e8a:0003"]
+    if len(devices) != 1:
+        raise ValueError(f"Connect one confirmed RP2040 half in BOOTSEL, found {len(devices)} RP2040 ROM devices")
+    device, = devices
+    bus, address = (int((device / field).read_text()) for field in ("busnum", "devnum"))
+    node = Path(f"/dev/bus/usb/{bus:03d}/{address:03d}")
+    if not os.access(node, os.R_OK | os.W_OK):
+        raise PermissionError(f"RP2040 BOOTSEL USB access is unavailable at {node}. Check its active-seat ACL.")
+    return ["--bus", str(bus), "--address", str(address), "--vid", "0x2e8a", "--pid", "0x0003"]
+
+
+def bootloader_info(stock):
+    if stock is None:
+        # Device information (-d and -a) runs a flash-ID helper on the RP2040.
+        subprocess.run(["picotool", "info", "-b", "-p", "-m", "-l", *bootloader_device()], check=True)
+        return
+    if stock.suffix != ".uf2" or not stock.is_file():
+        raise ValueError("Select one of the pinned VOSKHOD v2 stock UF2s")
+    data = stock.read_bytes()
+    side = STOCK_UF2_SIDES.get(hashlib.sha256(data).hexdigest())
+    if side is None:
+        raise ValueError("Select one of the pinned VOSKHOD v2 stock UF2s")
+    selection = bootloader_device()
+    with NamedTemporaryFile(suffix=".uf2") as verified:
+        verified.write(data)
+        verified.flush()
+        try:
+            subprocess.run(
+                ["picotool", "verify", verified.name, "-t", "uf2", *selection],
+                capture_output=True, check=True,
+            )
+        except subprocess.CalledProcessError:
+            raise ValueError("Picotool could not verify a match with the stock UF2") from None
+    print(f"The selected BOOTSEL device matches the published VOSKHOD v2 {side} UF2.")
+
+
+def read_flash(selection):
+    # picotool needs a seekable output file. Keep plaintext out of filesystem paths.
+    with os.fdopen(os.memfd_create("sofle-original"), "rb") as capture:
+        fd = capture.fileno()
+        # Picotool diagnostics can include plaintext bytes on a mismatch.
+        try:
+            subprocess.run(
+                ["picotool", "save", "-a", "-v", f"/proc/self/fd/{fd}", "-t", "bin", *selection],
+                pass_fds=(fd,), capture_output=True, check=True,
+            )
+        except subprocess.CalledProcessError:
+            raise ValueError("Picotool could not read and verify the full flash") from None
+        return capture.read()
+
+
+def flash_digest(data):
+    if not (2 * 1024 * 1024 <= len(data) <= 16 * 1024 * 1024 and len(data) % 4096 == 0):
+        raise ValueError("The flash dump length is outside the expected VOSKHOD RP2040 range")
+    return f"{len(data)} bytes, SHA-256 {hashlib.sha256(data).hexdigest()}"
+
+
+def backup_firmware(side, checkout):
+    root = checkout_path(checkout)
+    data = read_flash(bootloader_device())
+    digest = flash_digest(data)
+    save_backup(root, f"flash-{side}-{{stamp}}.bin.sops.json", data)
+    print(f"Verified {side} flash, {digest}")
+
+
+def verify_firmware_backup(path):
+    if not path.name.endswith(".bin.sops.json"):
+        raise ValueError("Select an encrypted .bin.sops.json flash dump")
+    print(f"Verified flash backup, {flash_digest(decrypt_backup(path))}")
 
 
 def layout_shape(value):
@@ -192,6 +291,12 @@ def validate_layout(saved, current):
         lighting = metadata["lighting"]
         firmware_metadata = current["sofle"]
         firmware_lighting = firmware_metadata["lighting"]
+        if "capabilities" in metadata:
+            if not isinstance(metadata["capabilities"], dict):
+                raise ValueError("Malformed Sofle capability fingerprint")
+            for name, value in firmware_metadata["capabilities"].items():
+                if metadata["capabilities"].get(name) != value:
+                    mismatches.append(f"{name} capability differs")
         if metadata["unexported_settings"] or firmware_metadata["unexported_settings"]:
             mismatches.append("Vial could not export all QMK settings")
         if lighting.keys() != firmware_lighting.keys():
@@ -230,12 +335,16 @@ def candidate_supports_keycode(value, name, kb):
         layer = (value >> 5) & 0xF
     elif 0x5200 <= value < 0x5300 and not 0x52A0 <= value < 0x52C0:
         layer = value & 0x1F
-    mouse_key = value < 0x5000 and 0xCD <= (value & 0xFF) <= 0xDF
     optional_feature = (0x5600 <= value < 0x5700 or 0x7100 <= value < 0x7500
-                        or 0x7700 + kb.macro_count <= value < 0x7900)
+                        or 0x7700 + kb.macro_count <= value < 0x7820
+                        or 0x782F <= value <= 0x7834)
     missing_slot = layer >= kb.layers or 0x5700 + kb.tap_dance_count <= value < 0x5800
-    firmware_specific = value >= 0x7C00 and name not in ("QK_BOOT", "QK_REBOOT")
-    return not (name.startswith("0x") or mouse_key or optional_feature or missing_slot or firmware_specific)
+    firmware_specific = (value >= 0x7C00 and name not in ("QK_BOOT", "QK_REBOOT")
+                         and not 0x7C10 <= value <= 0x7C16
+                         and not 0x7C18 <= value <= 0x7C1E
+                         and not 0x7C50 <= value <= 0x7C52
+                         and not 0x7C5A <= value <= 0x7C5C)
+    return not (name.startswith("0x") or optional_feature or missing_slot or firmware_specific)
 
 
 def validate_restore(kb, data, candidate=False):
@@ -256,7 +365,7 @@ def validate_restore(kb, data, candidate=False):
         if not 0 <= value <= 0xFFFF:
             raise ValueError("Keycode exceeds the firmware's 16-bit range")
         if candidate and not candidate_supports_keycode(value, Keycode.serialize(value), kb):
-            raise ValueError("A binding uses a keycode outside the AVR candidate's supported set")
+            raise ValueError("A binding uses a keycode outside the VOSKHOD candidate's supported set")
 
     try:
         for field in ("layout", "encoder_layout"):
@@ -313,7 +422,12 @@ def restore(path):
                 kb.restore_layout(data)
                 restore_lighting(kb, saved.get("sofle", {}).get("lighting", {}))
                 kb.reload()
-                restored = snapshot(kb) if "sofle" in saved else json.loads(kb.save_layout())
+                if "sofle" in saved:
+                    restored = snapshot(kb)
+                    if "capabilities" not in saved["sofle"]:
+                        del restored["sofle"]["capabilities"]
+                else:
+                    restored = json.loads(kb.save_layout())
                 if restored != saved:
                     raise RuntimeError("Read-back differs from the snapshot")
             finally:
@@ -349,6 +463,10 @@ def candidate_keyboard(caps):
 
     # Give the pinned Vial reader the candidate's metadata and an empty EEPROM.
     # All requests stay in-process, including the subsequent test serialization.
+    def page(ids, offset, size):
+        remaining = [entry for entry in ids if entry > offset][:size // 2]
+        return b"".join(pack("<H", entry) for entry in remaining).ljust(size, b"\xff")
+
     def reply(_device, message, **_kwargs):
         command = message[0]
         if command == vial.CMD_VIA_GET_PROTOCOL_VERSION:
@@ -361,9 +479,16 @@ def candidate_keyboard(caps):
             return pack(">xH", caps["macro_memory"])
         if command == vial.CMD_VIA_VIAL_PREFIX:
             if message[1] == vial.CMD_VIAL_QMK_SETTINGS_QUERY:
-                return b"\xff" * 32
+                return page(caps["qmk_settings"], int.from_bytes(message[2:4], "little"), 32)
+            if message[1] == vial.CMD_VIAL_QMK_SETTINGS_GET:
+                return bytes(32)
             if message[1:3] == bytes((vial.CMD_VIAL_DYNAMIC_ENTRY_OP, vial.DYNAMIC_VIAL_GET_NUMBER_OF_ENTRIES)):
                 return bytes(caps[key] for key in DYNAMIC_FIELDS[1:]).ljust(32, b"\x00")
+        if command == vial.CMD_VIA_LIGHTING_GET_VALUE:
+            if message[1] == vial.VIALRGB_GET_INFO:
+                return pack("<xxHB", caps["vialrgb"]["protocol"], caps["vialrgb"]["brightness"]).ljust(32, b"\x00")
+            if message[1] == vial.VIALRGB_GET_SUPPORTED:
+                return b"\x00\x00" + page(caps["vialrgb"]["effects"], int.from_bytes(message[2:4], "little"), 30)
         return bytes(32)
 
     kb = Keyboard(None, usb_send=reply)
@@ -372,18 +497,16 @@ def candidate_keyboard(caps):
     kb.reload(sideload_json=caps["definition"])
     if (kb.rows, kb.cols, kb.encoder_count) != (caps["rows"], caps["cols"], caps["encoders"]):
         raise ValueError("Candidate's Vial definition differs from its compiled geometry")
-    if kb.custom_keycodes or kb.lighting_qmk_backlight or kb.lighting_qmk_rgblight or kb.lighting_vialrgb:
-        raise ValueError("Candidate uses features outside the reviewed AVR profile")
-    if kb.combo_count or kb.key_override_count or kb.alt_repeat_key_count:
-        raise ValueError("Candidate dynamic features require updating the keycode check")
+    if kb.custom_keycodes or not kb.lighting_vialrgb:
+        raise ValueError("Candidate Vial definition differs from the reviewed VOSKHOD feature set")
     return kb
 
 
 def check_firmware(firmware, backup_path=None, digest=None, match_live=False):
-    if firmware.suffix != ".hex":
-        raise ValueError("Select the candidate Intel HEX firmware")
+    if firmware.suffix != ".uf2":
+        raise ValueError("Select the candidate VOSKHOD RP2040 UF2")
     firmware = firmware.resolve(strict=True)
-    manifest = firmware.with_suffix(".hex.json")
+    manifest = firmware.with_suffix(".uf2.json")
     if not firmware.is_relative_to(FIRMWARE_STORE) or manifest.resolve() != manifest:
         raise ValueError("Use the paired firmware and capabilities from just keyboard-build in the Nix store")
     if not manifest.is_file():
@@ -395,6 +518,8 @@ def check_firmware(firmware, backup_path=None, digest=None, match_live=False):
     caps = json.loads(manifest.read_text())
     if actual != caps.get("sha256"):
         raise ValueError("Candidate capabilities do not match the firmware SHA-256")
+    if caps.get("board") != VOSKHOD_BOARD or caps.get("side") not in ("left", "right"):
+        raise ValueError("Candidate lacks the VOSKHOD RP2040 board and half identity")
 
     saved = None
     if backup_path is not None:
@@ -407,12 +532,13 @@ def check_firmware(firmware, backup_path=None, digest=None, match_live=False):
         if saved is not None and saved != current:
             raise ValueError("The encrypted backup differs from the live Sofle. Back up this half again before flashing.")
         saved = current
+    if "capabilities" not in saved["sofle"]:
+        raise ValueError("Take a fresh Vial backup to include the full firmware capability fingerprint")
 
     initialize_qmk_settings()
     kb = candidate_keyboard(caps)
     validate_restore(kb, json.dumps(saved).encode(), candidate=True)
-    print("Vial snapshot is compatible with this candidate. Confirm the hardware and recovery image separately.")
-    return image
+    print(f"Vial snapshot is compatible with the {caps['side']} VOSKHOD candidate. Confirm hardware and recovery separately.")
 
 
 def info():
@@ -427,36 +553,8 @@ def info():
         print(f"Layout options: {'available' if kb.layout_options != -1 else 'none'}, "
               f"custom keycodes: {len(kb.custom_keycodes or [])}, "
               f"lighting: {', '.join(lighting_state(kb)) or 'none'}")
+        print(f"Vial definition SHA-256: {vial_capabilities(kb)['definition_sha256']}")
         print("Physical PCB, controller and bootloader require independent verification.")
-
-
-def flash(args):
-    port = args.port
-    if not re.fullmatch(r"/dev/ttyACM[0-9]+", str(port)):
-        raise ValueError("Select the confirmed controller's /dev/ttyACM port")
-    image = check_firmware(args.firmware, args.backup, args.sha256, match_live=True)
-    tty = Path("/sys/class/tty") / port.name
-    if tty.exists():
-        raise ValueError(f"{port} is already in use. Start with the selected half out of bootloader mode.")
-    print(f"Waiting up to 30 seconds for the confirmed 1b4f:9205 Caterina bootloader at {port}. "
-          "Use the controller's physical reset now.", flush=True)
-    deadline = time.monotonic() + 30
-    while time.monotonic() < deadline:
-        parent = usb_parent(tty) if tty.exists() else None
-        if parent is not None:
-            if usb_id(parent) != "1b4f:9205":
-                raise ValueError(f"{port} belongs to a different USB device")
-            if os.access(port, os.R_OK | os.W_OK):
-                with NamedTemporaryFile(suffix=".hex") as verified:
-                    verified.write(image)
-                    verified.flush()
-                    subprocess.run(
-                        ["avrdude", "-p", "atmega32u4", "-c", "avr109", "-P", port,
-                         "-U", f"flash:w:{verified.name}:i"], check=True,
-                    )
-                return
-        time.sleep(0.1)
-    raise ValueError("The selected Caterina port did not become available and writable")
 
 
 def main():
@@ -465,29 +563,36 @@ def main():
     commands.add_parser("info", help="read the USB/Vial identity and backup capacities")
     save = commands.add_parser("backup", help="save an encrypted Vial snapshot in the private checkout")
     save.add_argument("checkout", nargs="?")
+    boot = commands.add_parser("bootloader-info", help="read RP2040 BOOTSEL metadata or compare a stock UF2")
+    boot.add_argument("--stock-uf2", type=Path)
+    dump = commands.add_parser("firmware-backup", help="read and encrypt one half's entire original RP2040 flash")
+    dump.add_argument("side", choices=("left", "right"))
+    dump.add_argument("checkout", nargs="?")
+    verify = commands.add_parser("firmware-verify", help="authenticate a saved flash dump and print its digest")
+    verify.add_argument("backup", type=Path)
     check = commands.add_parser("check", help="compare a live or backed-up layout to the candidate without writes")
     check.add_argument("firmware", type=Path)
     check.add_argument("backup", type=Path, nargs="?")
+    check.add_argument("--sha256", help="SHA-256 of the reviewed UF2")
+    check.add_argument("--match-live", action="store_true", help="require the backup to match the live keyboard")
     load = commands.add_parser("restore", help="write a previously saved snapshot")
     load.add_argument("backup", type=Path)
-    write = commands.add_parser("flash", help="program a physically verified Sofle rev1-compatible Pro Micro")
-    write.add_argument("--confirmed-sofle-rev1", required=True, action="store_true")
-    write.add_argument("--sha256", required=True, help="SHA-256 of the reviewed firmware")
-    write.add_argument("firmware", type=Path)
-    write.add_argument("backup", type=Path)
-    write.add_argument("port", type=Path)
     args = parser.parse_args()
     try:
         if args.command == "info":
             info()
         elif args.command == "backup":
             backup(args.checkout)
+        elif args.command == "bootloader-info":
+            bootloader_info(args.stock_uf2)
+        elif args.command == "firmware-backup":
+            backup_firmware(args.side, args.checkout)
+        elif args.command == "firmware-verify":
+            verify_firmware_backup(args.backup)
         elif args.command == "check":
-            check_firmware(args.firmware, args.backup)
-        elif args.command == "restore":
-            restore(args.backup)
+            check_firmware(args.firmware, args.backup, args.sha256, args.match_live)
         else:
-            flash(args)
+            restore(args.backup)
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"{error}\n")
 
