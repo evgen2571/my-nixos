@@ -3,6 +3,7 @@
   fetchFromGitHub,
   git,
   python3,
+  runCommand,
   sops,
   writeShellApplication,
 }:
@@ -19,6 +20,7 @@ let
     ps.pyqt5
     ps.simpleeval
   ]);
+  vialPythonPath = "${vialGui}/src/main/python";
 in
 writeShellApplication {
   name = "sofle-tools";
@@ -28,7 +30,13 @@ writeShellApplication {
     sops
   ];
   text = ''
-    export PYTHONPATH=${vialGui}/src/main/python
+    export PYTHONPATH=${vialPythonPath}
     exec ${python}/bin/python3 ${./manage.py} "$@"
+  '';
+  passthru.tests = runCommand "sofle-tools-tests" { PYTHONPATH = vialPythonPath; } ''
+    cp ${./manage.py} manage.py
+    cp ${./test_manage.py} test_manage.py
+    ${python}/bin/python3 -B -m unittest test_manage test.test_macro test.test_keycode test.test_keyboard
+    touch "$out"
   '';
 }
