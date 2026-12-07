@@ -1,219 +1,176 @@
-# Sofle and Vial
+# VOSKHOD Sofle Aluminium
 
-The connected keyboard identifies as **JosefAdamcik Sofle** (`fc32:0287`,
-`bcdDevice 0001`). Its USB serial contains Vial’s discovery marker and its
-32-byte raw HID interface uses usage page `ff60`, usage `61`.
+The VOSKHOD manual for Ozon item `3159254243` specifies RP2040, 128×32 OLEDs,
+VIA/Vial, six layers, a TRRS split, and 5 V USB at up to 150 mA. The live
+application identifies as JosefAdamcik Sofle (`fc32:0287`). VOSKHOD's v2 source
+and both published v2 images share the same 10×6 Vial definition with VialRGB.
+The installed program and PCB silkscreen revision still need confirmation.
+[Product][product] · [VOSKHOD firmware and instructions][stock]
 
-**The current keyboard is incompatible with the AVR candidate in this repo.**
-The live macro buffer alone exceeds the ATmega32U4’s 1 KiB of EEPROM. The USB
-identity and Vial UID match the [upstream Sofle target][sofle], and firmware can
-reuse those identifiers on different hardware. Confirm both halves and identify
-the manufacturer image before selecting a first-flash target.
+## Board and firmware identification
 
-## Detect and back up the keyboard
+[The pinned VOSKHOD source][source] builds
+`voskhod_kb/sofle/rev1:voskhod` with `CONVERT_TO=rp2040_ce`. The two
+images use the same keyboard definition and initialize opposite `EE_HANDS`
+values. Either half can be the USB master. The published source resolves to
+this wiring for both halves:
 
-From the public checkout on the desktop, close Vial and run:
+| Subsystem | VOSKHOD v2 source |
+| --- | --- |
+| Matrix | COL2ROW. Rows GP5, GP6, GP7, GP8, GP9. Columns GP27, GP26, GP22, GP20, GP23, GP21 |
+| Encoders | Left A/B GP28/GP29, right A/B GP29/GP28 |
+| OLED | I²C1 with SDA GP2 and SCL GP3. Both displays are 128×32 |
+| TRRS data | GP1, one-wire half-duplex serial via RP2040 PIO |
+| Lighting | WS2812 data on GP0, 36 RGB matrix positions per half |
+| USB detection and bootloader | GP19 VBUS sense, RP2040 ROM BOOTSEL, physical double RESET |
+| Persistent storage | 4 KiB logical EEPROM in an 8 KiB wear-leveling region of flash |
+
+The model name and USB IDs don’t identify the installed program or every PCB
+revision. Test each half against the corresponding published UF2 with the
+read-only comparison below. A match identifies the shipped application
+without opening the case. If the stock image differs, keep the full backups
+and ask VOSKHOD to identify the installed revision from the order details and
+externally visible markings. Picotool can print pin and build metadata when a
+program includes it. The published stock UF2 did not provide that metadata.
+[Board and keymap source][board] · [RP2040 CE pin conversion][pins]
+
+## Back up the current Vial layout
+
+Close Vial and run these in normal keyboard mode:
 
 ```sh
 just keyboard-info
 just keyboard-backup ../my-nixos-private
 ```
 
-The info command reads the Vial UID, firmware protocols, matrix, layers,
-encoders and dynamic capacities. The backup command uses Vial’s own
-`.vil` serializer and stores a new dated `layout-*.vil.sops.json` in
-`config/sofle/` in the private checkout with mode `0600`. It includes keys,
-layers, encoder bindings, macros, layout options, dynamic entries, QMK settings
-and an extension with the Vial lighting state. The command decrypts the saved
-file and compares it byte for byte with the export in memory. If decryption
-fails, the printed path still contains the encrypted snapshot. Verify it with
-`sops decrypt --input-type json --output-type binary "$backup" >/dev/null`
-once the admin identity is available.
+The backup includes keys, layers, encoders, macros, Tap Dance, Combo, all
+exportable QMK settings, VialRGB state, and the reported firmware capabilities.
+Use a fresh backup for the full RP2040 compatibility check. Older layout
+snapshots can still be restored against matching firmware.
 
-The checkout can be passed explicitly or selected with
-`MY_NIXOS_KEYBOARD_PRIVATE`. The command also accepts a local
-`MY_NIXOS_PRIVATE` checkout and otherwise uses the sibling
-`../my-nixos-private`. The private checkout needs the Sofle SOPS creation
-rule. Encryption uses its admin recipient and restoration requires access to
-that admin age identity. Set `SOPS_AGE_KEY_FILE` for the invocation if it is
-outside SOPS’s standard key locations. Check that the checkout’s origin is
-private and commit only the encrypted snapshot there. Keep plaintext layouts,
-identities, and raw firmware dumps outside either checkout. Vial macros can
-include personal text, and private flake sources enter the Nix store. Backups
-and restores run on the desktop as your user.
+Backups use administrator-only SOPS rules in a local private checkout.
+The command decrypts the saved ciphertext and compares the bytes in memory.
+If verification fails, the printed path still contains ciphertext.
+Use the administrator’s age identity with SOPS. Set `SOPS_AGE_KEY_FILE` for the
+invocation when the identity is stored separately. Confirm the checkout is
+private before committing. Keep plaintext layouts, flash dumps, and identities
+outside both checkouts. Private flake sources can enter the Nix store.
+
+## Verify and back up the original firmware
+
+1. Download VOSKHOD’s published `sofle_voskhod_left_v2.uf2` and
+   `sofle_voskhod_right_v2.uf2`. Keep the stock files separate from the
+   custom build. [Pinned vendor firmware and RESET instructions][stock]
+2. Unplug USB **before** disconnecting TRRS. Connect only the left half over
+   USB. Use the vendor’s double-press sequence on the physical **RESET**
+   button under the protective window. If RESET is inaccessible without
+   opening the case, ask VOSKHOD how to reach it for this revision.
+   Avoid holding any keyboard key while connecting USB so Bootmagic cannot
+   clear the layout. The ROM should enumerate as `2e8a:0003` and show
+   `RPI-RP2`. Leave the drive alone.
+3. Read and save the original, then compare its application with the vendor
+   image. The comparison can fail independently of a successful backup.
+
+```sh
+just keyboard-bootloader-info
+just keyboard-firmware-backup left ../my-nixos-private
+just keyboard-bootloader-info --stock-uf2 /path/to/sofle_voskhod_left_v2.uf2
+```
+
+4. Unplug the left half. Repeat with the right half, using the `right` argument
+   and the right stock UF2. Unplug USB before reconnecting TRRS.
+5. Authenticate each saved `flash-left-*.bin.sops.json` and
+   `flash-right-*.bin.sops.json` with
+   `just keyboard-firmware-verify /path/to/snapshot.bin.sops.json`.
+   Confirm the byte count and SHA-256 printed at capture, then commit both
+   encrypted files in the private checkout.
+
+The backup command requires exactly one RP2040 ROM device. It uses
+`picotool save -a -v` for full-flash readback and device verification. Plaintext
+is held in an anonymous memory file, then SOPS encrypts the bytes and verifies
+the published ciphertext through decryption. Full flash images capture
+the emulated EEPROM and can contain layout and macro data. The commands
+use BOOTSEL as entered by the operator. [Picotool documentation][picotool]
+
+You supply the side label when capturing. Compare the label with the side
+reported by the pinned stock UF2 comparison before committing. A capture
+smaller than the VOSKHOD target’s 2 MiB flash is an error.
 
 ### Linux access
 
-The NixOS Vial module already registers the package’s `59-vial.rules`.
-On the running desktop, the rule matched this Sofle and the active Wayland
-session had a named user ACL whose mask was `---`. The normal input interface
-still worked. Vial probes the separate raw HID interface with read/write access
-and filters it out when opening it fails. The package override updates the
-existing rule to mode `0660` with group `root`, so the active-seat ACL can
-remain effective even when the device mode is reapplied.
+The Vial package sets the application HID rule to group `root` and mode
+`0660` so the active-seat ACL stays effective when the mode is reapplied.
+It also grants active-seat access to the RP2040 ROM USB node. After applying
+the NixOS update, unplug and reconnect before testing. The HID node path is
+reported by `just keyboard-info` when access fails. If necessary, inspect
+`getfacl /dev/hidrawN` or the BOOTSEL `/dev/bus/usb/BBB/DDD` path shown by
+the command. When a system update is pending, the desktop user can use
+`sudo setfacl -m "u:$(id -un):rw" <confirmed-device-node>` on that exact node.
+The ACL is temporary and the device node number can change on reconnect.
 
-After reconnecting, the desktop user could open the Sofle’s raw HID interface
-read/write and had an effective `rw-` ACL. The active NixOS generation still
-shipped the old rule. The packaged replacement passed `udevadm verify` for
-both the HID and Caterina rules. Confirm that the replacement is active after a
-normal update, then reconnect and check the ACL again.
-
-After applying the normal NixOS update, unplug and reconnect the USB cable and
-rerun `just keyboard-info`. If needed, use `getfacl /dev/hidrawN` on the
-interface reported by the command. The effective desktop user permissions
-should be `rw-`. A temporary repair is
-`sudo setfacl -m "u:$(id -un):rw" /dev/hidrawN` after confirming the path is
-the Sofle’s raw HID interface. Device numbering can change on reconnect.
-
-### Configuration tools
-
-[Vitaly][vitaly] can list VIA/Vial capabilities and read or change keys,
-encoders, macros and dynamic entries from a terminal. Its device selector is
-the product ID. The commands here use pinned Vial GUI protocol code and
-Vial’s native serializer, with selection by USB vendor, product and raw HID
-usage. Restore checks the backup against the connected UID, protocol versions,
-matrix, encoders, dynamic capacities and lighting before it writes. The Vial
-GUI remains available for editing the layout and unlocking the keyboard.
-
-## Build and customize
+## Build and check the custom pair
 
 ```sh
 just keyboard-build
-sha256sum result-sofle/sofle_rev1_vial.hex
-just keyboard-check result-sofle/sofle_rev1_vial.hex
-just keyboard-check result-sofle/sofle_rev1_vial.hex "$backup"
+sha256sum result-sofle/*.uf2
+just keyboard-check result-sofle/sofle-voskhod-left.uf2 "$layout_backup" --match-live
 ```
 
-[firmware.nix](firmware.nix) pins Vial-QMK and the LUFA revision it uses.
-The public flake lock pins Nixpkgs, which supplies the QMK CLI and AVR
-toolchain. The build reuses the upstream definition, UID, unlock chord and
-fallback keymap. It saves a capability manifest next to the HEX using the
-compiled geometry, slot counts and EEPROM limits. Use the Nix build output
-through `result-sofle` so both files come from the same immutable directory.
-`keyboard-check` compares the live layout or an encrypted snapshot against the
-manifest and checks the Vial serialization in memory. `keyboard-flash` also
-compares the encrypted backup to a fresh read of the connected half before
-waiting for a bootloader.
+[firmware.nix](firmware.nix) pins the VOSKHOD fork and its required
+submodules. It builds separate left and right UF2s without running the
+manufacturer’s deployment goals. Each UF2 has a manifest derived from
+the linked firmware and tied to the image by SHA-256. Use both files from
+the immutable `result-sofle` build output.
 
-| Capability | Live keyboard | AVR candidate |
-| --- | ---: | ---: |
-| VIA / Vial protocol | 9 / 6 | 9 / 6 |
-| Matrix / encoders | 10×6 / 2 | 10×6 / 2 |
-| Dynamic layers | 6 | 4 |
-| Macro slots / buffer bytes | 16 / 2,612 | 16 / 391 |
-| Tap Dance slots | 32 | 8 |
-| Combo slots | 32 | 0 |
-| Key Override / Alt Repeat Key slots | 0 / 0 | 0 / 0 |
-| QMK settings | 21 | 0 |
-| VialRGB | Yes | No |
+The checks compare the Vial UID, protocols, matrix, key and encoder layout,
+dynamic capacities, QMK setting IDs, Vial definition fingerprint, macro
+buffer, and VialRGB protocol, brightness and effects. The compiled halves
+provide VIA 9, Vial 6, six layers, two encoders, 16 macro slots sharing 2,612
+bytes, 32 Tap Dance slots, 32 Combo slots, 21 QMK settings and VialRGB.
+The command also checks key and macro serialization in memory. Omit
+`"$layout_backup" --match-live` to check just the live keyboard. Use a fresh
+encrypted snapshot alone for an offline check.
 
-The saved layout has empty macro, Tap Dance and Combo slots. The missing
-layers, QMK settings and VialRGB still block the candidate. A replacement should
-preserve these capabilities and use the exact controller and PCB pinout.
+The check establishes Vial compatibility. Confirm the installed program or
+PCB and keep both verified original flash dumps before any future flash.
+Vial initializes its storage on boot when the stored build ID differs from
+the image’s ID. Treat the first custom boot as a layout and settings reset.
+Subsequent OLED-only builds keep the pinned ID. Both halves must run the same
+revision of the custom split protocol. This workflow prepares and checks
+images with read-only hardware commands. It has no firmware deployment command.
 
-[oled.h](oled.h) selects the renderer, rotation, brightness (0–255) and idle
-timeout (milliseconds, 0 to keep it on) independently per side. The default
-left OLED shows the layer, words per minute and Caps Lock. The default right
-OLED plays the animation in [oled.c](oled.c). To show status on the right, set
-`SOFLE_RIGHT_CONTENT` to `render_status`. To customize animations, edit the
-five-character frames in `render_animation` and set `SOFLE_FRAME_MS`. Add a
-renderer in that file and assign it to either side. Text uses printable ASCII,
-and portrait rotation fits five characters across on a 128×32 panel. WPM and
-input activity are synchronized from the USB half. The timeout follows key and
-encoder activity even when the animation is moving.
+### OLED customization
 
-Run `just keyboard-build` after changing the OLED sources. QMK checks the
-28,672-byte Caterina application limit during the build. The current candidate
-uses 28,370 bytes, leaving 302. A build with `OPT=z` used 28,380 bytes.
-`-mcall-prologues` left the size unchanged. Enabling Mouse Keys produced
-29,670 bytes, 998 over the limit. Recompressing the Vial definition saved at
-most eight bytes in the tested LZMA configurations. Treat the AVR budget as a
-constraint of this candidate. Confirm the live controller before spending time
-cutting features from an AVR build.
+[oled.h](oled.h) selects the renderer, rotation, brightness (0–255), and idle
+timeout (milliseconds, 0 to keep it on) for each side. Both displays use the
+manufacturer’s portrait orientation by default. The left renders layer,
+words per minute, and Caps Lock. The right plays the animation in
+[oled.c](oled.c). To show status on the right, set `SOFLE_RIGHT_CONTENT` to
+`render_status`. Edit the five-character frames and `SOFLE_FRAME_MS` to
+customize the animation. WPM and activity are synchronized from the USB
+half. Rebuild both images after editing the OLED sources.
 
-The two halves must run matching firmware because the split protocol carries
-state for the displays.
-The build pins Vial’s EEPROM ID so that OLED edits keep the stored layout.
-The first flash from firmware with a different ID will initialize the layout
-from upstream defaults. Bump the ID in `firmware.nix` when changing the
-matrix or EEPROM layout, and plan to restore a compatible snapshot.
+## Restore a Vial snapshot
 
-## Identify the hardware and recover the original image
-
-1. Unplug USB before touching the TRRS cable. Read or photograph the PCB
-   silkscreen and revision and the controller board and chip markings on
-   **both halves**. Record any seller or kit name from the order or packaging.
-   For an AVR controller, read the oscillator marking as well. If the
-   markings are hidden, send photos of the accessible sides first.
-2. Ask the seller for the shipped binary for that PCB, controller and both
-   halves, or the exact source revision, target and build options. Ask how to
-   enter its bootloader without clearing EEPROM. The generic Sofle releases
-   and USB identifiers cannot identify a manufacturer image.
-3. If both controllers are confirmed RP2040, use their documented physical
-   BOOTSEL sequence with one half connected at a time. The RP2040 ROM normally
-   shows up as `2e8a:0003` / `RPI-RP2`. `picotool info -a` can read build
-   metadata. To copy an original, run
-   `picotool save -a -v /protected/directory/sofle-left.bin` with `umask 077`,
-   then repeat for the right half with its own filename. Keep the two SHA-256
-   hashes and the protected copies. Full dumps can include the emulated EEPROM
-   and personal layout data. If readback is unavailable, obtain a recovery image
-   from the manufacturer before flashing. [Picotool documentation][picotool]
-
-## Flash a compatible AVR Sofle only
-
-For a confirmed 16 MHz ATmega32U4 board matching [`sofle/rev1`][board],
-obtain the original image or use controller-supported flash readback
-before the first write. Verify the supported Caterina ID `1b4f:9205`
-using `udevadm monitor --property --subsystem-match=tty` during the
-documented physical reset sequence. Avoid holding a Bootmagic key at plug-in
-because it can clear EEPROM. The package grants active-seat serial access
-to that bootloader after the NixOS update.
-
-Connect one isolated half in normal Vial mode and make its own fresh encrypted
-backup. Pass both live and backed-up compatibility checks. If either half
-cannot be read in Vial on its own, stop and check its board documentation.
-Prepare a second keyboard, the recovery image, and the reviewed candidate’s
-SHA-256.
+Use the following only after both halves run matching firmware and Vial
+compatibility has been checked. Unlock the keyboard from the Vial GUI, then
+close Vial without unplugging it.
 
 ```sh
-just keyboard-flash --confirmed-sofle-rev1 --sha256 "$reviewed_digest" \
-  result-sofle/sofle_rev1_vial.hex "$backup" /dev/ttyACM0
+just keyboard-restore "$layout_backup"
 ```
 
-Wait for the prompt, then enter Caterina on the selected half. The command
-waits up to 30 seconds for the chosen port and uses AVRDUDE flash verification.
-Repeat the backup and checks for the other half before starting its flash.
-Disconnect USB before reconnecting TRRS, then use
-USB on the left side with the upstream handedness convention. Check both OLEDs,
-the encoders and keys before restoring anything.
+Restore checks the snapshot before writing, verifies the readback and relocks
+the keyboard. If the write is interrupted, reconnect, inspect the layout in
+Vial and retry with the saved snapshot after confirming compatibility.
+For original firmware recovery, retain each full flash dump for its own half
+and follow the vendor’s controller-specific recovery instructions.
+[Vendor support][vendor-support]
 
-## Restore and recover
-
-If the live layout needs restoration, first back up the current state. In the
-desktop Vial app, unlock the keyboard using the keys it highlights. Close
-Vial without unplugging the keyboard and restore from the selected snapshot:
-
-```sh
-just keyboard-restore "$backup"
-```
-
-Restore reads the written layout and any captured lighting back and relocks
-the keyboard. Use a fresh snapshot to restore lighting. An interrupted
-write can leave a partly restored layout. Reconnect, inspect in Vial, and retry
-with the saved snapshot after confirming compatibility. If the command reports
-a UID, protocol, geometry or capacity mismatch, recover the matching firmware
-before restoring.
-
-If the firmware fails or only one half works, unplug USB, separate the halves
-and check each one independently. Use the manufacturer’s documented flashing
-procedure with the verified recovery images. The candidate flash recipe
-requires the Nix-built compatibility manifest. Restore the matching Vial
-snapshot once both halves work with their recovery images.
-If the controller cannot enter its documented bootloader, consult that
-controller’s recovery instructions before using a programmer. A NixOS rollback
-only changes the host generation.
-
-[sofle]: https://github.com/vial-kb/vial-qmk/blob/dd43959ae5c08d8a28d38a1acf7b04e86b14a344/keyboards/sofle/readme.md
-[board]: https://github.com/vial-kb/vial-qmk/blob/dd43959ae5c08d8a28d38a1acf7b04e86b14a344/keyboards/sofle/rev1/keyboard.json
-[vitaly]: https://github.com/bskaplou/vitaly
+[product]: https://ozon.by/product/3159254243/
+[stock]: https://github.com/Voskhod-keyboard/Voskhod-keyboards/tree/6eb6030ea6ab3531634830813c98ae5611fe683a/%D0%9F%D1%80%D0%BE%D1%88%D0%B8%D0%B2%D0%BA%D0%B8/Sofle
+[source]: https://github.com/Voskhod-keyboard/voskhod-vial-qmk/blob/6e687c249466268f6e378925ae97438de376226b/README.md
+[board]: https://github.com/Voskhod-keyboard/voskhod-vial-qmk/tree/6e687c249466268f6e378925ae97438de376226b/keyboards/voskhod_kb/sofle
+[pins]: https://github.com/Voskhod-keyboard/voskhod-vial-qmk/tree/6e687c249466268f6e378925ae97438de376226b/platforms/chibios/converters/promicro_to_rp2040_ce
 [picotool]: https://github.com/raspberrypi/picotool#save
+[vendor-support]: https://github.com/Voskhod-keyboard/Voskhod-keyboards#поддержка

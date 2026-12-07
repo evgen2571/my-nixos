@@ -1,19 +1,31 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Included in nvm_dynamic_keymap.c to use its resolved EEPROM capacities.
-// The build extracts this from the ELF. The application HEX excludes .eeprom.
-#if defined(QMK_SETTINGS) || defined(RGBLIGHT_ENABLE) || defined(RGB_MATRIX_ENABLE) || defined(BACKLIGHT_ENABLE) || defined(VIALRGB_ENABLE)
-#    error Update the Sofle compatibility check for QMK settings or lighting support.
+// Included in dynamic_keymap.c to access the resolved EEPROM capacities.
+#include "vialrgb.h"
+
+#if !defined(RP2040) || !defined(EE_HANDS) || !defined(QMK_SETTINGS) || !defined(VIALRGB_ENABLE) || !defined(MOUSEKEY_ENABLE)
+#    error Expected the VOSKHOD RP2040 Vial feature set.
 #endif
+#if defined(INIT_EE_HANDS_LEFT) == defined(INIT_EE_HANDS_RIGHT)
+#    error Select exactly one VOSKHOD half.
+#endif
+
+_Static_assert(offsetof(qmk_settings_proto_t, qsid) == 0, "QMK settings table changed");
 
 const struct {
     uint8_t uid[8];
-    uint16_t values[12];
-} sofle_capabilities __attribute__((used, section(".eeprom"))) = {
+    uint16_t values[15];
+} sofle_capabilities __attribute__((used)) = {
     VIAL_KEYBOARD_UID,
     {
         VIA_PROTOCOL_VERSION, VIAL_PROTOCOL_VERSION, MATRIX_ROWS, MATRIX_COLS,
         DYNAMIC_KEYMAP_LAYER_COUNT, NUM_ENCODERS, DYNAMIC_KEYMAP_MACRO_COUNT,
         DYNAMIC_KEYMAP_MACRO_EEPROM_SIZE, VIAL_TAP_DANCE_ENTRIES,
-        VIAL_COMBO_ENTRIES, VIAL_KEY_OVERRIDE_ENTRIES, VIAL_ALT_REPEAT_KEY_ENTRIES,
+        VIAL_COMBO_ENTRIES, VIAL_KEY_OVERRIDE_ENTRIES, sizeof(qmk_settings_proto_t),
+        VIALRGB_PROTOCOL_VERSION, RGB_MATRIX_MAXIMUM_BRIGHTNESS,
+#ifdef INIT_EE_HANDS_LEFT
+        1,
+#else
+        0,
+#endif
     },
 };

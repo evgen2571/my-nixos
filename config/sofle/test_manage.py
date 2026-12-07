@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import unittest
 from contextlib import nullcontext
 from struct import pack
@@ -9,8 +10,9 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from manage import (
-    candidate_supports_keycode, check_firmware, checkout_path, flash, initialize_qmk_settings, preflight_restore,
-    restore_lighting, save_new, validate_layout, validate_restore,
+    VOSKHOD_BOARD, bootloader_device, bootloader_info, candidate_keyboard,
+    candidate_supports_keycode, check_firmware, checkout_path, initialize_qmk_settings,
+    preflight_restore, read_flash, restore_lighting, save_new, snapshot, validate_layout, validate_restore,
 )
 
 
@@ -50,22 +52,96 @@ class ManagementTest(unittest.TestCase):
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, field):
                 validate_layout(dict(current, **{field: value}), current)
 
-    def test_incompatible_backup_stops_flash_before_prompt_or_bootloader(self):
-        args = SimpleNamespace(
-            firmware=Path("candidate.hex"), backup=Path("layout.vil.sops.json"),
-            port=Path("/dev/ttyACM0"), sha256=None,
-        )
-        with patch("manage.check_firmware", side_effect=ValueError("Backup settings differ")) as check:
-            with self.assertRaisesRegex(ValueError, "Backup settings differ"):
-                flash(args)
-            check.assert_called_once_with(args.firmware, args.backup, args.sha256, match_live=True)
+    def test_original_backup_reads_full_flash_with_verification(self):
+        data = bytes(4096)
 
-    def test_flash_check_rejects_stale_backup_before_simulating_firmware(self):
+        def save(command, *, pass_fds, check, capture_output):
+            self.assertEqual(command[:4], ["picotool", "save", "-a", "-v"])
+            self.assertEqual(command[5:], ["-t", "bin", "--bus", "1", "--address", "2"])
+            self.assertTrue(check)
+            self.assertTrue(capture_output)
+            self.assertEqual(command[4], f"/proc/self/fd/{pass_fds[0]}")
+            Path(command[4]).write_bytes(data)
+
+        with patch("manage.subprocess.run", side_effect=save):
+            self.assertEqual(read_flash(["--bus", "1", "--address", "2"]), data)
+
+    def test_original_backup_refuses_ambiguous_bootsel_devices(self):
         with TemporaryDirectory() as directory:
-            firmware = Path(directory) / "candidate.hex"
+            root = Path(directory)
+            for name in ("1-1", "1-2"):
+                device = root / name
+                device.mkdir()
+                (device / "idVendor").write_text("2e8a")
+                (device / "idProduct").write_text("0003")
+            with patch("manage.USB_DEVICES", root):
+                with self.assertRaisesRegex(ValueError, "found 2"):
+                    bootloader_device()
+
+    def test_stock_comparison_only_uses_picotool_verify(self):
+        with TemporaryDirectory() as directory:
+            image = Path(directory) / "stock.uf2"
+            data = b"synthetic stock image"
+            image.write_bytes(data)
+            digest = hashlib.sha256(data).hexdigest()
+
+            def verify(command, *, capture_output, check):
+                self.assertEqual(command[:2], ["picotool", "verify"])
+                self.assertEqual(command[3:], ["-t", "uf2", "--bus", "1"])
+                self.assertEqual(Path(command[2]).read_bytes(), data)
+                self.assertTrue(capture_output and check)
+
+            with (
+                patch("manage.bootloader_device", return_value=["--bus", "1"]),
+                patch("manage.STOCK_UF2_SIDES", {digest: "left"}),
+                patch("manage.subprocess.run", side_effect=verify) as run,
+            ):
+                bootloader_info(image)
+                image.write_bytes(b"")
+                with self.assertRaisesRegex(ValueError, "pinned VOSKHOD v2"):
+                    bootloader_info(image)
+                run.assert_called_once()
+
+    @unittest.skipUnless(os.environ.get("SOFLE_TEST_FIRMWARE"), "requires the Nix-built firmware pair")
+    def test_built_voskhod_halves_preserve_the_reported_vial_features(self):
+        root = Path(os.environ["SOFLE_TEST_FIRMWARE"])
+        initialize_qmk_settings()
+        for side in ("left", "right"):
+            image = root / f"sofle-voskhod-{side}.uf2"
+            caps = json.loads(image.with_suffix(".uf2.json").read_text())
+            self.assertEqual(caps["side"], side)
+            kb = candidate_keyboard(caps)
+            saved = snapshot(kb)
+            self.assertEqual(kb.macro_memory, 2612)
+            self.assertEqual(len(saved["layout"]), 6)
+            self.assertEqual(len(saved["settings"]), 21)
+            self.assertEqual(len(saved["tap_dance"]), 32)
+            self.assertEqual(len(saved["combo"]), 32)
+            row, col = next(iter(kb.rowcol))
+            saved["layout"][5][row][col] = "KC_A"
+            saved["settings"]["7"] = 175
+            saved["macro"][0] = [["text", "synthetic"]]
+            saved["tap_dance"][31] = ["KC_A", "KC_NO", "KC_NO", "KC_NO", 200]
+            saved["combo"][31] = ["KC_A", "KC_B", "KC_NO", "KC_NO", "KC_C"]
+            saved["sofle"]["lighting"]["vialrgb"] = [2, 128, 50, 128, 150]
+            with (
+                patch("manage.keyboard") as keyboard,
+                patch("manage.read_backup", side_effect=lambda _: json.dumps(saved).encode()),
+            ):
+                check_firmware(image, Path("synthetic.vil.sops.json"))
+                saved["sofle"]["capabilities"]["vialrgb"]["effects"].pop()
+                with self.assertRaisesRegex(ValueError, "vialrgb capability differs"):
+                    check_firmware(image, Path("synthetic.vil.sops.json"))
+                keyboard.assert_not_called()
+
+    def test_check_rejects_stale_backup_before_simulating_firmware(self):
+        with TemporaryDirectory() as directory:
+            firmware = Path(directory) / "candidate.uf2"
             firmware.write_bytes(b"candidate")
             digest = hashlib.sha256(firmware.read_bytes()).hexdigest()
-            firmware.with_suffix(".hex.json").write_text(json.dumps({"sha256": digest}))
+            firmware.with_suffix(".uf2.json").write_text(json.dumps({
+                "sha256": digest, "board": VOSKHOD_BOARD, "side": "left",
+            }))
             with (
                 patch("manage.FIRMWARE_STORE", Path(directory)),
                 patch("manage.read_backup", return_value=b'{"sofle": {}, "layout": []}'),
@@ -79,9 +155,9 @@ class ManagementTest(unittest.TestCase):
 
     def test_candidate_metadata_must_match_image_before_hid_is_opened(self):
         with TemporaryDirectory() as directory:
-            firmware = Path(directory) / "candidate.hex"
+            firmware = Path(directory) / "candidate.uf2"
             firmware.write_bytes(b"candidate")
-            firmware.with_suffix(".hex.json").write_text('{"sha256": "wrong"}')
+            firmware.with_suffix(".uf2.json").write_text('{"sha256": "wrong"}')
             with patch("manage.FIRMWARE_STORE", Path(directory)), patch("manage.keyboard") as keyboard:
                 with self.assertRaisesRegex(ValueError, "capabilities do not match"):
                     check_firmware(firmware)
@@ -93,6 +169,8 @@ class ManagementTest(unittest.TestCase):
             (0x5707, "TD(7)", True), (0x5708, "TD(8)", False),
             (0x5223, "MO(3)", True), (0x5224, "MO(4)", False),
             (0x4404, "LT4(KC_A)", False), (0x5081, "LM(4,MOD_LCTL)", False),
+            (0x7C16, "QK_GRAVE_ESCAPE", True), (0x7C73, "QK_CAPS_WORD_TOGGLE", False),
+            (0x7800, "QK_BACKLIGHT_ON", False), (0x7842, "QK_RGB_MATRIX_TOGGLE", True),
         ):
             with self.subTest(name=name):
                 self.assertEqual(candidate_supports_keycode(value, name, kb), supported)
