@@ -37,3 +37,4 @@ existing ext4 installation.
 
 I keep `system.stateVersion` and `home.stateVersion` unchanged during updates.
 When updating inputs, review the lock diff and check the result.
+To update Skillshare on its own, run `nix flake update skillshare`.
