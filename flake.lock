@@ -380,6 +380,7 @@
         "noctalia": "noctalia",
         "noctalia-greeter": "noctalia-greeter",
         "private": "private",
+        "skillshare": "skillshare",
         "skwd-wall": "skwd-wall",
         "sonora": "sonora",
         "sops-nix": "sops-nix",
@@ -428,6 +429,26 @@
       "original": {
         "owner": "oxalica",
         "repo": "rust-overlay",
+        "type": "github"
+      }
+    },
+    "skillshare": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs-unstable"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796829534,
+        "narHash": "sha256-/V1JuMEjEz85jminR6ASJRqEp+lgv3V+PtY+Phw5csg=",
+        "owner": "runkids",
+        "repo": "skillshare",
+        "rev": "82b86175b6476a80d2c2a916a87ef3c2d839395c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "runkids",
+        "repo": "skillshare",
         "type": "github"
       }
     },
