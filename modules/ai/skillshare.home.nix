@@ -1,7 +1,7 @@
 {
   config,
   lib,
-  pkgs,
+  packageSources,
   ...
 }:
 
@@ -15,6 +15,6 @@ in
   config = lib.mkIf cfg.enable {
     # Install only the executable. Skillshare's skill/MCP/plugin selections are
     # intentionally mutable and never written by Home Manager.
-    home.packages = [ (pkgs.callPackage ../../pkgs/skillshare.nix { }) ];
+    home.packages = [ packageSources.skillshare ];
   };
 }

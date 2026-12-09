@@ -82,6 +82,7 @@ in
   helium = inputs.helium.packages.${system}.helium;
   luciole = inputs.luciole.packages.${system}.default;
   noctalia = inputs.noctalia.packages.${system}.default;
+  inherit (inputs.skillshare.packages.${system}) skillshare;
   skwd-wall = inputs.skwd-wall.packages.${system}.default;
   inherit (inputs.skwd-wall.packages.${system}) skwd-drawing-model;
   sonora = inputs.sonora.packages.${system}.default;

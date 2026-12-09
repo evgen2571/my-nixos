@@ -76,6 +76,11 @@
       url = "github:numtide/llm-agents.nix";
     };
 
+    skillshare = {
+      url = "github:runkids/skillshare";
+      inputs.nixpkgs.follows = "nixpkgs-unstable";
+    };
+
     noctalia-greeter = {
       url = "github:noctalia-dev/noctalia-greeter";
       inputs.nixpkgs.follows = "nixpkgs";
