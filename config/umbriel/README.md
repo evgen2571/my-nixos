@@ -11,6 +11,7 @@ its system module is enabled; otherwise it keeps Niri as its default.
 `my.user.desktop.umbrielConfig.profile` to `pc` (the default) or `laptop`.
 Home Manager installs the selected `profiles/<profile>.toml` as `profile.toml`;
 it owns outputs, named workspace order, and startup applications.
+Umbriel 1.0 uses `home_output` to assign a named workspace to a monitor.
 `binds.toml` carries the Niri shortcuts; `rules.toml` carries its application and
 dialog rules, including exclusions that keep dialogs on their current workspace.
 `scratchpads.toml` assigns the floating utilities below.
@@ -112,6 +113,7 @@ trying the new session; the branch itself does not activate anything.
 ## Checks
 
 ```sh
+nix build .#checks.x86_64-linux.umbriel-config --no-link
 just check --no-build
 just build nixos-pc
 just build nixos-lp
