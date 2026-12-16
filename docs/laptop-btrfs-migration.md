@@ -55,8 +55,9 @@ sudo bash my-nixos/scripts/install-laptop.sh
 
 The script fetches its tools, evaluates the laptop, checks Disko's target
 and verifies the recovered laptop identity against the encrypted secrets
-**before erasing anything**. Enter a strong independent root recovery
-password using the live keyboard layout. Check the displayed disk ID,
+**before erasing anything**. If your admin identity file is passphrase-encrypted,
+enter its passphrase when SOPS prompts. Then set a strong independent root
+recovery password using the live keyboard layout. Check the displayed disk ID,
 model, capacity and partitions. Type `yes` at Disko's prompt only if the
 entire disk can be erased. Otherwise cancel.
 

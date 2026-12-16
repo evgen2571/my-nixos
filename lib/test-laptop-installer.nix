@@ -9,6 +9,19 @@ let
     }).config;
   inherit (lp.system.build) destroyFormatMount mount;
   script = builtins.path { path = ../scripts/install-laptop.sh; };
+  enterPassphrase = pkgs.writeText "enter-test-passphrase.expect" ''
+    set timeout 20
+    log_user 0
+    spawn {*}$argv
+    expect {
+      -re {(?i)(enter|confirm) passphrase[^:]*:} {
+        send -- "disposable test passphrase\r"
+        exp_continue
+      }
+      eof { exit [lindex [wait] 3] }
+      timeout { exit 1 }
+    }
+  '';
   empty = pkgs.runCommand "laptop.qcow2" { } ''
     ${pkgs.qemu-utils}/bin/qemu-img create -f qcow2 "$out" 8G
   '';
@@ -35,11 +48,13 @@ pkgs.testers.runNixOSTest {
       gptfdisk
       dosfstools
       e2fsprogs
+      expect
     ];
     system.extraDependencies = [
       destroyFormatMount
       mount
       script
+      enterPassphrase
     ];
   };
   testScript = ''
@@ -76,5 +91,10 @@ pkgs.testers.runNixOSTest {
     machine.succeed("jq -n --rawfile age_identity /run/host '{age_identity: $age_identity}' | sops encrypt --age $(age-keygen -y /run/admin.agekey) --input-type json --output-type yaml /dev/stdin > /run/bootstrap.yaml")
     machine.fail(setup + "recover_identity /run/host /run/bootstrap.yaml /run/bad")
     machine.succeed(setup + "recover_identity /run/admin.agekey /run/bootstrap.yaml /run/test; cmp -s /run/host /run/test/var/lib/sops-nix/key.txt")
+    machine.succeed("umask 077; expect ${enterPassphrase} age -a -p -o /run/admin-wrapped.agekey /run/admin.agekey")
+    machine.succeed("expect ${enterPassphrase} bash -c '" + setup + "recover_identity /run/admin-wrapped.agekey /run/bootstrap.yaml /run/wrapped'")
+    machine.succeed("cmp -s /run/host /run/wrapped/var/lib/sops-nix/key.txt")
+    machine.succeed("jq -n --rawfile age_identity /run/admin.agekey '{age_identity: $age_identity}' | sops encrypt --age $(age-keygen -y /run/admin.agekey) --input-type json --output-type yaml /dev/stdin > /run/shared-bootstrap.yaml")
+    machine.fail(setup + "recover_identity /run/admin.agekey /run/shared-bootstrap.yaml /run/shared")
   '';
 }

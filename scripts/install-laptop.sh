@@ -78,17 +78,22 @@ NIX
 }
 
 recover_identity() {
-    local admin=$1 bootstrap=$2 root=$3 admin_id host_id
+    local admin=$1 bootstrap=$2 root=$3 host_key host_id
+    host_key=$root/var/lib/sops-nix/key.txt
     [[ -f $admin && ! -L $admin && -s $admin ]] || fail "Missing admin.agekey beside the two clones."
     [[ $(stat -c %a "$admin") =~ ^[46]00$ ]] || fail "Protect admin.agekey with mode 0400 or 0600."
     install -d -m 0700 "$root/var/lib/sops-nix"
     env -i PATH="$PATH" SOPS_AGE_KEY_FILE="$admin" \
         sops decrypt --extract '["age_identity"]' "$bootstrap" \
-        > "$root/var/lib/sops-nix/key.txt" 2>/dev/null || fail "Could not recover the laptop identity."
-    chmod 0600 "$root/var/lib/sops-nix/key.txt"
-    admin_id=$(age-keygen -y "$admin" 2>/dev/null) || fail "Invalid admin identity."
-    host_id=$(age-keygen -y "$root/var/lib/sops-nix/key.txt" 2>/dev/null) || fail "Invalid laptop identity."
-    [[ -n $host_id && $host_id != *$'\n'* && $admin_id != *"$host_id"* ]] || fail "Expected a distinct laptop identity."
+        > "$host_key" 2>/dev/null || fail "Could not recover the laptop identity."
+    chmod 0600 "$host_key"
+    host_id=$(age-keygen -y "$host_key" 2>/dev/null) || fail "Invalid laptop identity."
+    [[ -n $host_id && $host_id != *$'\n'* ]] || fail "Expected one laptop identity."
+    # SOPS can unlock an encrypted admin identity file that age-keygen cannot parse.
+    if env -i PATH="$PATH" SOPS_AGE_KEY_FILE="$host_key" \
+        sops decrypt --output /dev/null "$bootstrap" 2>/dev/null; then
+        fail "The laptop identity can decrypt the admin-only recovery document."
+    fi
 }
 
 check_partitions() {
