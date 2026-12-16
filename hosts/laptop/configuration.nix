@@ -9,6 +9,7 @@
   imports = [
     ./hardware-configuration.nix
     ./disko.nix
+    ../../modules/core/game-storage/nixos.nix
     ./profile.nix
     ./secrets.nix
     ../../modules/core/desktop-baseline.nixos.nix

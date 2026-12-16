@@ -14,17 +14,36 @@ let
   mounts = {
     "/" = "@root";
     "/home" = "@home";
+    "/games" = "@games";
     "/nix" = "@nix";
     "/var/lib" = "@var-lib";
     "/.snapshots" = "@snapshots";
     "/swap" = "@swap";
     ${drive} = "@drive";
   };
+  home = cfg: cfg.home-manager.users.${cfg.my.primaryUser.name};
+  hasGameLinks =
+    cfg:
+    let
+      hm = home cfg;
+      links = {
+        games = "/games";
+        "${hm.xdg.dataHome}/Steam/steamapps" = "/games/steam/steamapps";
+        "${hm.xdg.dataHome}/PrismLauncher/instances" = "/games/minecraft/instances";
+      };
+    in
+    lib.all (
+      name:
+      toString hm.home.file.${name}.source == toString (hm.lib.file.mkOutOfStoreSymlink links.${name})
+    ) (builtins.attrNames links);
   inherit (flake.inputs.nixpkgs) lib;
 in
 assert !(builtins.tryEval (withDisk "${disk}-part1").my.laptop.systemDisk).success;
 assert old.fileSystems."/".fsType == "ext4";
 assert old.disko.devices.disk == { };
+assert !(old.fileSystems ? "/games");
+assert !(old.systemd.services ? game-storage);
+assert !((home old).home.file ? games);
 assert (map (s: s.device) old.swapDevices) == [ "/swapfile" ];
 assert builtins.attrNames new.disko.devices.disk == [ "laptop" ];
 assert new.disko.devices.disk.laptop.device == disk;
@@ -43,9 +62,12 @@ assert new.fileSystems."/var/lib".neededForBoot;
 assert old.fileSystems.${drive}.fsType == "ext4";
 assert (map (s: s.device) new.swapDevices) == [ "/swap/swapfile" ];
 assert new.zramSwap.enable;
+assert new.systemd.services.game-storage.unitConfig.RequiresMountsFor == [ "/games" ];
+assert new.systemd.services.game-storage.unitConfig.ConditionPathIsMountPoint == "/games";
+assert hasGameLinks new && hasGameLinks nixos-pc.config;
 assert new.users.users.root.hashedPasswordFile == "/var/lib/nixos/recovery-password";
 assert
   new.services.displayManager.noctalia-greeter.settings.keyboard
   == nixos-pc.config.services.displayManager.noctalia-greeter.settings.keyboard;
 assert nixos-pc.config.fileSystems."/games".device == "/dev/disk/by-partlabel/disk-nvme-root";
-"Laptop ext4 and Btrfs mounts, swap, recovery and desktop keyboard checked"
+"Laptop ext4 and Btrfs mounts, game links, swap, recovery and desktop keyboard checked"

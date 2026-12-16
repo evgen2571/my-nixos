@@ -12,21 +12,29 @@ Today `/home` shares ext4 with `/`, except for a separately mounted `~/drive`.
 The [laptop configuration](../hosts/laptop/disko.nix) keeps that layout until
 you set the private disk ID. Then [Disko](../modules/core/desktop-btrfs.nix)
 creates GPT with a 2 GiB FAT32 EFI partition at `/boot` and **one Btrfs
-partition using the rest of the disk**. All seven subvolumes share free space.
+partition using the rest of the disk**. All eight subvolumes share free space.
 
 | Subvolume | Mount | Purpose |
 | --- | --- | --- |
 | `@root` | `/` | Replaceable system files |
-| `@home` | `/home` | Profiles, projects, games and personal files |
+| `@home` | `/home` | Profiles, projects and personal files |
 | `@drive` | `~/drive` | Former ext4 data, same path, no fixed size |
+| `@games` | `/games` | Steam libraries, Proton prefixes and Prism instances |
 | `@nix` | `/nix` | Store and generations |
 | `@var-lib` | `/var/lib` | Service state and early SOPS identity |
 | `@swap` | `/swap` | 16 GiB swapfile, separate from snapshots |
 | `@snapshots` | `/.snapshots` | Space for manual snapshots |
 
+As on the PC, Home Manager links `~/games` to `/games`, Steam's
+`steamapps` to `/games/steam/steamapps` and Prism's `instances` to
+`/games/minecraft/instances`. The clients and settings stay in home.
+The game-storage service prepares those directories only after the mount
+is available. If you already built the installer without `@games`, rebuild
+the archives in a fresh backup directory before wiping.
+
 Mounts use Zstd compression and noatime. Weekly TRIM and monthly scrub match
-the PC. There are no scheduled snapshots. Snapshot `@drive` separately from
-`@home` even though the path is nested. Neither protects against disk failure.
+the PC. There are no scheduled snapshots. Snapshot `@drive` and `@games`
+separately from `@home`. Snapshots cannot protect against disk failure.
 Zram stays enabled. NixOS creates `/swap/swapfile` on boot. There is no
 hibernation setup or disk encryption. If you need encryption, stop before
 formatting and redesign the layout first.
@@ -58,7 +66,10 @@ Record its model, capacity and whole-disk by-id link without a `-partN`
 suffix. The repo cannot tell you the physical partition order. If `drive`
 is on another disk, stop. A single-disk format cannot add that disk's space.
 Account for other OSes, recovery partitions, nested mounts and symlink targets
-such as projects outside home before proceeding.
+such as projects outside home before proceeding. Check Steam's Storage
+settings and Prism's instance folder. Back up the actual files behind any
+links or custom libraries, including saves, mods and Proton prefixes.
+The offline copy below preserves symlinks without following them.
 
 ## 2. Select the new layout and build before erasing anything
 
@@ -221,9 +232,11 @@ unmounted `drive` would hide the restored data on the next boot.
 findmnt -R /mnt
 btrfs subvolume list /mnt
 home=/mnt/home/$user
-for path in /mnt /mnt/{boot,home,nix,var/lib,swap,.snapshots} "$home/drive"; do
+for path in /mnt /mnt/{boot,home,games,nix,var/lib,swap,.snapshots} "$home/drive"; do
   mountpoint -q "$path"
 done
+test "$(findmnt -nro FSROOT -M /mnt/games)" = /@games
+test "$(findmnt -nro UUID -M /mnt/games)" = "$(findmnt -nro UUID -M /mnt)"
 test "$(findmnt -nro FSROOT -M "$home/drive")" = /@drive
 test "$(findmnt -nro UUID -M "$home/drive")" = "$(findmnt -nro UUID -M /mnt)"
 test "$(findmnt -nro FSTYPE -M /mnt/boot)" = vfat
@@ -231,17 +244,43 @@ test "$(findmnt -nro FSTYPE -M /mnt/boot)" = vfat
 
 ## 5. Restore, unlock and install
 
-Restore home and drive separately. Preserve numeric owners, ACLs, xattrs
+Restore home, drive and games separately. Preserve numeric owners, ACLs, xattrs
 and symlinks. Check the home and drive owners against your recorded UID/GID.
 If the old ext4 drive root belonged to root, review its permissions before
 expecting to write to it. Keep old backups and resolve Home Manager conflicts
 individually, including any existing `.backup` files.
 
 ```bash
-rsync -aHAX --numeric-ids --exclude="/$user/drive" "$B/home/" /mnt/home/
+rsync -aHAX --numeric-ids --exclude="/$user/drive" --exclude="/$user/games" \
+  --exclude="/$user/.local/share/Steam/steamapps" \
+  --exclude="/$user/.local/share/PrismLauncher/instances" \
+  "$B/home/" /mnt/home/
 rsync -aHAX --numeric-ids "$B/drive/" "$home/drive/"
 stat -c '%u:%g %a %n' "$home" "$home/drive"
 ```
+
+For standard libraries, copy each existing directory into its new mount
+before opening the launchers. Skip the corresponding copy for a fresh library.
+If a source is a link or a custom path, use the verified backup of its real
+contents instead. Keep Steam manifests, `compatdata` and `shadercache` together.
+
+```bash
+data="$B/home/$user/.local/share"
+mountpoint -q /mnt/games
+if [[ -d $data/Steam/steamapps && ! -L $data/Steam/steamapps ]]; then
+  rsync -aHAX --numeric-ids --mkpath "$data/Steam/steamapps/" /mnt/games/steam/steamapps/
+fi
+if [[ -d $data/PrismLauncher/instances && ! -L $data/PrismLauncher/instances ]]; then
+  rsync -aHAX --numeric-ids --mkpath "$data/PrismLauncher/instances/" /mnt/games/minecraft/instances/
+fi
+```
+
+If `~/games` was a real directory, restore its contents to a separate
+directory such as `/mnt/games/previous` from the backup. Reconcile duplicate
+libraries before merging anything. Leave all three home link paths absent.
+Resolve any legacy Steam root and reset a custom `InstanceDir` in the
+restored Prism config to `instances` after copying the files. Home Manager
+stops on conflicting paths and never moves game data for you.
 
 Before first boot restore the service data you use. Review `$B/var-lib` for
 Tailscale, fingerprint enrollment, Waydroid, libvirt and container volumes.
@@ -291,15 +330,18 @@ keyboard groups. In Bash as the primary user run
 ```bash
 findmnt -t btrfs,vfat
 findmnt -M "$HOME/drive"
+findmnt -M /games
+readlink -e "$HOME/games" "$HOME/.local/share/Steam/steamapps" "$HOME/.local/share/PrismLauncher/instances"
 swapon --show
 systemctl --failed
-systemctl status sops-install-secrets "home-manager-$USER"
+systemctl status game-storage sops-install-secrets "home-manager-$USER"
 systemctl list-timers 'fstrim*' 'btrfs-scrub*'
 ```
 
-Expect `@drive` and `@home` on the same filesystem, zram and the 16 GiB
-swapfile. Check files and write access in both, networking, VPN, Syncthing,
-browser profiles and games. Keep the public and matching private checkouts
+Expect `@drive`, `@home` and `@games` on the same filesystem, zram and the
+16 GiB swapfile. Check the three links against the paths above, launch a
+restored game and check a Prism world. Verify file access, networking,
+VPN, Syncthing and browser profiles. Keep the public and matching private checkouts
 available. Set the public checkout's local `MY_NIXOS_PRIVATE` in `.env` to
 the absolute path of the clean private checkout with the new setting.
 Run `just build nixos-lp` before any future switch. Never revert to the old
