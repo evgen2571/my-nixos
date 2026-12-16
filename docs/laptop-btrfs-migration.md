@@ -6,6 +6,92 @@ other partitions. There is no in-place conversion or generation rollback
 across a wipe. Keep the installer and a verified external backup. Never run
 `switch` or `boot` with the new disk setting on the old installation.
 
+## Clean install from the USB
+
+Use this route if you have **verified your own backups** and will restore
+personal files later. The [installer](../scripts/install-laptop.sh) erases
+the whole laptop disk. It neither backs up nor restores your data. Unplug
+backup drives before starting. The new system is **unencrypted**.
+
+### Prepare the stick
+
+Use an official x86_64 NixOS installer and an encrypted, writable Linux
+data partition on the stick (or a second encrypted USB). The installer
+ISO itself is read-only. Write the ISO **before** adding your files.
+On a trusted machine, put these three siblings on that data partition.
+
+```text
+laptop/
+├── my-nixos/                  public Git checkout, feat/sofle
+│   └── scripts/install-laptop.sh
+├── my-nixos-private/          matching private Git checkout
+└── admin.agekey               admin age identity, mode 0600
+```
+
+Clone the public branch with
+`git clone -b feat/sofle https://github.com/evgen2571/my-nixos.git`.
+Clone your matching private branch as `my-nixos-private`. Use complete Git
+clones with their intended commits checked out. Only committed files are
+used. The private repo must include `secrets/bootstrap/laptop.yaml` and the
+laptop host ciphertext. Keep the key outside **both** clones and protect
+the USB like a master password. Do not copy a decrypted host file, put the
+key in a flake or save Git credentials in a clone URL.
+
+The existing ext4 private config works as-is if all three old UUIDs are
+present on one internal NVMe or SATA disk. The script selects a whole-disk
+ID and commits the Btrfs change in a temporary private clone. If you have
+already set `my.laptop.systemDisk` as in section 2, it uses that ID directly.
+Neither USB checkout is edited. No prebuilt system or archive is required.
+
+### Boot and run
+
+Plug in AC power, boot the installer in UEFI mode, connect to the internet,
+unlock the data partition and mount it outside `/mnt`. From the directory
+containing the two clones run
+
+```bash
+sudo bash my-nixos/scripts/install-laptop.sh
+```
+
+The script fetches its tools, evaluates the laptop, checks Disko's target
+and verifies the recovered laptop identity against the encrypted secrets
+**before erasing anything**. Enter a strong independent root recovery
+password using the live keyboard layout. Check the displayed disk ID,
+model, capacity and partitions. Type `yes` at Disko's prompt only if the
+entire disk can be erased. Otherwise cancel.
+
+The script creates the layout below, provisions the laptop identity and
+recovery hash, then uses the patched installer to download and build
+directly into the new system's store. This step requires internet access
+**after** formatting. Leave the USB connected until the success message.
+Shut down, remove it and boot the laptop. Follow the first-boot checks in
+section 6. Restore your files separately, keeping the game links intact.
+
+The admin key stays on the USB. Both working copies are installed in
+`~/dev`, with a local `.env` selecting the installed private commit.
+The local copies have no Git remotes. Reconnect your trusted remotes before
+pulling or publishing changes. Keep the generated private commit backed up.
+
+### If the online build stops
+
+After the script prints the resume command, you can reboot the installer,
+reconnect the network and unlock the same USB. From the same directory
+use the **exact ID printed earlier** in place of the placeholder.
+
+```bash
+sudo bash my-nixos/scripts/install-laptop.sh --resume /dev/disk/by-id/REPLACE-ME
+```
+
+Resume only mounts existing partitions. It checks the disk, mount layout,
+interrupted-install marker, both original Git revisions, SOPS identity
+and recovery file. Keep the original USB commits unchanged until the first
+successful boot. If the marker is missing or the layout is incomplete,
+stop and inspect the target from the live USB. Never repeat the wipe as
+a repair step.
+
+The numbered procedure below is the alternative manual migration with an
+offline system archive and data restoration. **Do not run both procedures.**
+
 ## What changes
 
 Today `/home` shares ext4 with `/`, except for a separately mounted `~/drive`.
@@ -309,7 +395,10 @@ nix-store --store 'local?root=/mnt' --import < "$B/system.nar" > /dev/null
 test -x "/mnt$system/bin/deployment-preflight"
 chroot /mnt "$system/bin/deployment-preflight"
 "$installer" --root /mnt --system "$system" --no-root-passwd
-test -s /mnt/run/secrets-for-users/user-password
+for account in root "$user"; do
+  LC_ALL=C chroot /mnt /nix/var/nix/profiles/system/sw/bin/passwd -S "$account" |
+    awk '$2 == "P" { ok=1 } END { exit !ok }'
+done
 ls /mnt/boot/EFI/systemd /mnt/boot/loader/entries
 sync
 ```
