@@ -1,8 +1,14 @@
-{ lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 {
   imports = [
     ./hardware-configuration.nix
+    ./disko.nix
     ./profile.nix
     ./secrets.nix
     ../../modules/core/desktop-baseline.nixos.nix
@@ -40,7 +46,7 @@
 
   swapDevices = [
     {
-      device = "/swapfile";
+      device = if config.my.laptop.systemDisk == null then "/swapfile" else "/swap/swapfile";
       size = 16384;
     }
   ];
