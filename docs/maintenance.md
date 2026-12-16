@@ -31,9 +31,10 @@ To restore a working previous generation, run `sudo nixos-rebuild switch --rollb
 or choose a known-good generation from the boot menu. Rollback doesn't restore
 browser data, databases, or keys.
 
-For the planned PC ext4-to-Btrfs clean installation, see the
-[Disko migration guide](pc-btrfs-migration.md). Do not activate that layout on the
-existing ext4 installation.
+For a clean ext4-to-Btrfs installation, follow the Disko guide for the
+[laptop](laptop-btrfs-migration.md) or [PC](pc-btrfs-migration.md). The laptop
+folds the old `~/drive` partition into Btrfs. The PC keeps its separate HDD.
+Do not activate either new layout on an existing ext4 installation.
 
 I keep `system.stateVersion` and `home.stateVersion` unchanged during updates.
 When updating inputs, review the lock diff and check the result.

@@ -86,6 +86,7 @@ in
 
     nixos-lp = mkHost {
       hostModule = ../hosts/laptop/configuration.nix;
+      extraModules = [ inputs.disko.nixosModules.disko ];
       host = "laptop";
       secretSource = "private";
       requirePrivate = true;

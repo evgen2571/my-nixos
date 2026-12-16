@@ -6,7 +6,6 @@
     ./hardware-configuration.nix
     ./disko.nix
     ./game-storage.nix
-    ./recovery.nix
     ./profile.nix
     ./secrets.nix
     ../../modules/core/desktop-baseline.nixos.nix
@@ -14,14 +13,6 @@
   ];
 
   boot.loader.efi.efiSysMountPoint = "/boot";
-
-  services.fstrim.enable = true;
-  services.fstrim.interval = "weekly";
-  services.btrfs.autoScrub = {
-    enable = true;
-    interval = "monthly";
-    fileSystems = [ "/" ];
-  };
 
   networking.hostName = "nixos-pc";
 
