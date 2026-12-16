@@ -5,7 +5,7 @@
     ../../modules/server/ssh.nixos.nix
     ./hardware-configuration.nix
     ./disko.nix
-    ./game-storage.nix
+    ../../modules/core/game-storage/nixos.nix
     ./profile.nix
     ./secrets.nix
     ../../modules/core/desktop-baseline.nixos.nix

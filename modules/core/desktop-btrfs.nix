@@ -2,7 +2,7 @@
   lib,
   diskName,
   device,
-  extraMounts,
+  extraMounts ? { },
 }:
 
 {
@@ -57,6 +57,7 @@
                   {
                     "@root" = "/";
                     "@home" = "/home";
+                    "@games" = "/games";
                     "@nix" = "/nix";
                     "@var-lib" = "/var/lib";
                     "@snapshots" = "/.snapshots";

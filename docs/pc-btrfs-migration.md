@@ -24,8 +24,9 @@ without another good copy. This does not set up automatic snapshots. Snapshots o
 
 The HDD's existing ext4 mount at `/home/<user>/drive` remains in the hardware and
 private modules. The HDD and secondary SATA SSD have no Disko declarations.
-`/games` is a new, initially empty mount. Only the PC enables the home/game
-layout below; laptop and server storage stays unchanged.
+`/games` is a new, initially empty mount. The [laptop Btrfs install](laptop-btrfs-migration.md)
+shares the Steam and Prism links below. The PC keeps its own XDG directory
+settings and Hydra setup.
 
 ```text
 /home/<user>/
