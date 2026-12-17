@@ -18,6 +18,11 @@ let
     "/games/hydra/downloads"
     "/games/hydra/installed"
     "/games/hydra/prefixes"
+  ]
+  ++ lib.optionals (config.home-manager.users.${user}.my.user.apps.heroic.enable or false) [
+    "/games/heroic"
+    "/games/heroic/installed"
+    "/games/heroic/prefixes"
   ];
   # Keep these rules out of global tmpfiles runs: they require the games mount.
   directories = pkgs.writeText "game-storage.conf" (

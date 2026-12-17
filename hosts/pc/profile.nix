@@ -103,6 +103,7 @@
       bruno.enable = false;
       chrome.enable = false;
       helium.enable = true;
+      heroic.enable = true;
       krita.enable = true;
       mangohud.enable = true;
       mpv.enable = true;

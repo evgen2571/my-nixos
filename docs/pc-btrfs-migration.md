@@ -43,6 +43,7 @@ settings and Hydra setup.
 /games/
 ├── steam/steamapps/              all Steam games, manifests, Proton prefixes
 ├── minecraft/instances/         Minecraft worlds, mods and resource packs
+├── heroic/{installed,prefixes}/
 └── hydra/{downloads,installed,prefixes}/
 ```
 
@@ -76,6 +77,14 @@ Noctalia and the existing wallpaper flake module share `~/pictures/wallpapers`.
 The private HDD wallpaper override is removed for both desktops; dynamic colors,
 templates and wallpaper automation stay enabled. No second wallpaper declaration
 or download script is added.
+
+Heroic Games Launcher starts with `/games/heroic/installed` for new games and
+`/games/heroic/prefixes` for new Wine/Proton prefixes. Its default `GE-Proton-Nix`
+entry points to the same Proton GE package as Steam and follows Nix updates.
+Home Manager seeds these defaults only if Heroic has no config file. For an
+existing profile, set those directories under Settings → General and choose
+`GE-Proton-Nix` under Settings → Game Defaults. Existing games keep their saved
+install paths and prefixes.
 
 Hydra Launcher is enabled on the PC. On first launch, set its download directory
 to `/games/hydra/downloads` and its default Wine prefix directory to
