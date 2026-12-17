@@ -16,6 +16,11 @@ using the current package path.
 
 Theme colors are generated, including the files Niri, Kitty, Luciole, and Neovim read. The built-in Luciole template writes `~/.config/luciole/colors.toml`, which Luciole reloads automatically.
 
+The Zed community template writes `~/.config/zed/themes/noctalia.json`. Home
+Manager sets `Noctalia Dark` and `Noctalia Light` as the defaults for new Zed
+profiles, following the system appearance. In an existing profile, select a
+Noctalia theme from Zed's theme selector after Noctalia generates the file.
+
 Settings changed in the GUI stay in `~/.local/state/noctalia/settings.toml` and override repo defaults. I keep that state writable. Activation removes obsolete GUI overrides, including the unsupported timer desktop widget, after backing up the settings. The Sonora community theme needs the app to be launched once before Noctalia can apply it.
 
 In Niri, `Mod+Space` opens the launcher, `Mod+S` the control center, and `Mod+Comma` the settings.

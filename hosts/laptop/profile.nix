@@ -128,6 +128,7 @@
       ssh.enable = true;
       ffmpeg.enable = true;
       workstation.enable = true;
+      zed.enable = true;
       pycharm.enable = false;
       kitty.fontSize = "13.0";
 
