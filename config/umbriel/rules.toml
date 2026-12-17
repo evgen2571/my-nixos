@@ -232,9 +232,14 @@ default_workspace = "code"
 opacity = 0.94
 
 [[window_rule]]
-match.app_id = '^(code|Code|codium|VSCodium|dev\.zed\.Zed|zed)$'
+match.app_id = '^(code|Code|codium|VSCodium)$'
 default_maximize = false
 default_maximize_to_edges = false
+default_workspace = "code"
+
+[[window_rule]]
+match.app_id = '^(dev\.zed\.Zed|zed)$'
+default_maximize_to_edges = true
 default_workspace = "code"
 
 [[window_rule]]

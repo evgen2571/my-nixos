@@ -111,6 +111,7 @@ community_ids = [
     "bat",
     "lazygit",
     "starship",
+    "zed",
 ]
 
 [theme.templates.user.niri-dropdown]

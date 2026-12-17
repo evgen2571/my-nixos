@@ -141,6 +141,7 @@
       ssh.enable = true;
       ffmpeg.enable = true;
       workstation.enable = true;
+      zed.enable = true;
 
       languages = {
         cpp.enable = true;
