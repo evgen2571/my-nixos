@@ -106,13 +106,14 @@ check_partitions() {
 
 verify_mounts() {
     local user=$1 name path
-    local -A paths=([root]=/mnt [home]=/mnt/home [drive]="/mnt/home/$user/drive" [games]=/mnt/games
+    local -A paths=([root]=/mnt [home]=/mnt/home [games]=/mnt/games
         [nix]=/mnt/nix [var-lib]=/mnt/var/lib [swap]=/mnt/swap [snapshots]=/mnt/.snapshots)
     for name in "${!paths[@]}"; do
         path=${paths[$name]}
         [[ $(findmnt -nro FSROOT -M "$path") == "/@$name" ]] || fail "Wrong subvolume at $path."
         [[ $(findmnt -nro SOURCE -M "$path" --nofsroot) -ef /dev/disk/by-partlabel/disk-laptop-root ]] || fail "Wrong filesystem at $path."
     done
+    ! mountpoint -q "/mnt/home/$user/drive" || fail "Drive must be a directory in home."
     [[ $(findmnt -nro FSTYPE -M /mnt/boot) == vfat ]] || fail "EFI mount missing."
     [[ $(findmnt -nro SOURCE -M /mnt/boot --nofsroot) -ef /dev/disk/by-partlabel/disk-laptop-ESP ]] || fail "Wrong EFI partition."
 }
@@ -137,7 +138,8 @@ verify_passwords() {
 install_sources() {
     local user=$1 home=/mnt/home/$1 owner repo
     owner=$(awk -F: -v u="$user" '$1 == u && $3 >= 1000 { print $3 ":" $4 }' /mnt/etc/passwd)
-    [[ $owner =~ ^[0-9]+:[0-9]+$ && ! -L $home/dev ]] || fail "Cannot identify installed home."
+    [[ $owner =~ ^[0-9]+:[0-9]+$ && ! -L $home/dev && ! -L $home/drive ]] || fail "Cannot identify installed home."
+    mkdir -p "$home/drive"
     chown "$owner" "$home" "$home/drive"
     install -d -o "${owner%:*}" -g "${owner#*:}" "$home/dev"
     for repo in my-nixos-private my-nixos; do
@@ -185,7 +187,9 @@ main() {
       disk = c.my.laptop.systemDisk;
       caches = c.nix.settings.substituters ++ c.nix.settings.extra-substituters;
       keys = c.nix.settings.trusted-public-keys ++ c.nix.settings.extra-trusted-public-keys;
-      old = map (path: c.fileSystems.${path}.device) [ "/" "/boot" "/home/${user}/drive" ];
+      old = if c.my.laptop.systemDisk == null then
+        map (path: c.fileSystems.${path}.device) [ "/" "/boot" "/home/${user}/drive" ]
+      else [];
     }' > "$work/layout"
     NIX_CONFIG+=$'\n'"extra-substituters = $(jq -er '.caches | join(" ")' "$work/layout")"
     NIX_CONFIG+=$'\n'"extra-trusted-public-keys = $(jq -er '.keys | join(" ")' "$work/layout")"

@@ -19,7 +19,6 @@ let
     "/var/lib" = "@var-lib";
     "/.snapshots" = "@snapshots";
     "/swap" = "@swap";
-    ${drive} = "@drive";
   };
   home = cfg: cfg.home-manager.users.${cfg.my.primaryUser.name};
   hasGameLinks =
@@ -60,6 +59,7 @@ assert lib.all (
 ) (builtins.attrNames mounts);
 assert new.fileSystems."/var/lib".neededForBoot;
 assert old.fileSystems.${drive}.fsType == "ext4";
+assert !(new.fileSystems ? ${drive});
 assert (map (s: s.device) new.swapDevices) == [ "/swap/swapfile" ];
 assert new.zramSwap.enable;
 assert new.systemd.services.game-storage.unitConfig.RequiresMountsFor == [ "/games" ];
