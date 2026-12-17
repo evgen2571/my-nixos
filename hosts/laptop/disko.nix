@@ -24,7 +24,6 @@ in
         device = disk;
         extraMounts = {
           "@swap" = "/swap";
-          "@drive" = drive;
         };
       })
       {
@@ -32,9 +31,9 @@ in
           {
             assertion =
               config.fileSystems."/".device == partitions.root.device
-              && config.fileSystems.${drive}.device == partitions.root.device
-              && config.fileSystems."/boot".device == partitions.ESP.device;
-            message = "Remove the laptop's old private /, ~/drive and /boot device overrides before installing with Disko.";
+              && config.fileSystems."/boot".device == partitions.ESP.device
+              && !(config.fileSystems ? ${drive});
+            message = "Remove the laptop's old private /, ~/drive and /boot mount overrides before using Disko.";
           }
         ];
       }

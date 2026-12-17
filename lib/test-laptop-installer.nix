@@ -74,6 +74,9 @@ pkgs.testers.runNixOSTest {
     machine.fail(setup + "verify_mounts operator")
     machine.succeed("umount -R /mnt && ${mount}/bin/disko-mount")
     machine.succeed(setup + "verify_mounts operator")
+    machine.succeed("mount --mkdir --bind /mnt/games /mnt/home/operator/drive")
+    machine.fail(setup + "verify_mounts operator")
+    machine.succeed("umount /mnt/home/operator/drive && rmdir /mnt/home/operator/drive")
     setup += "work=/run/stage; "
     machine.succeed(setup + "mkdir /run/stage && echo fixture > /run/stage/target && cp /run/stage/target /mnt/.laptop-installing && install -Dm600 /run/stage/target /mnt/var/lib/nixos/recovery-password && verify_resume")
     machine.fail(setup + "echo changed > /run/stage/target; verify_resume")
@@ -87,6 +90,7 @@ pkgs.testers.runNixOSTest {
     machine.succeed("umount /mnt/nix/store")
     machine.succeed(setup + "install_sources operator")
     machine.succeed("test $(stat -c %u /mnt/home/operator/drive) = 1000 && test -d /mnt/home/operator/dev/my-nixos-private/.git && grep -qx MY_NIXOS_PRIVATE=/home/operator/dev/my-nixos-private /mnt/home/operator/dev/my-nixos/.env")
+    machine.succeed("test $(findmnt -nro FSROOT -T /mnt/home/operator/drive) = /@home")
     machine.succeed("umask 077; age-keygen -o /run/admin.agekey 2>/dev/null && age-keygen -o /run/host 2>/dev/null")
     machine.succeed("jq -n --rawfile age_identity /run/host '{age_identity: $age_identity}' | sops encrypt --age $(age-keygen -y /run/admin.agekey) --input-type json --output-type yaml /dev/stdin > /run/bootstrap.yaml")
     machine.fail(setup + "recover_identity /run/host /run/bootstrap.yaml /run/bad")

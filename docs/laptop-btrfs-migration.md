@@ -1,5 +1,8 @@
 # Reinstall nixos-lp on Btrfs
 
+If the laptop already uses Btrfs with a separate `@drive`, follow the
+[in-place drive migration](#fold-an-existing-btrfs-drive-into-home).
+
 Use `feat/sofle` on the **laptop**. The first install erases the **entire
 system disk**, including the current ext4 root, ext4 `~/drive`, EFI and any
 other partitions. There is no in-place conversion or generation rollback
@@ -95,17 +98,17 @@ offline system archive and data restoration. **Do not run both procedures.**
 
 ## What changes
 
-Today `/home` shares ext4 with `/`, except for a separately mounted `~/drive`.
+On the old layout, `/home` shares ext4 with `/`, except for a separately mounted `~/drive`.
 The [laptop configuration](../hosts/laptop/disko.nix) keeps that layout until
 you set the private disk ID. Then [Disko](../modules/core/desktop-btrfs.nix)
 creates GPT with a 2 GiB FAT32 EFI partition at `/boot` and **one Btrfs
-partition using the rest of the disk**. All eight subvolumes share free space.
+partition using the rest of the disk**. All seven subvolumes share free space.
+`~/drive` is a regular directory in `@home`.
 
 | Subvolume | Mount | Purpose |
 | --- | --- | --- |
 | `@root` | `/` | Replaceable system files |
 | `@home` | `/home` | Profiles, projects and personal files |
-| `@drive` | `~/drive` | Former ext4 data, same path, no fixed size |
 | `@games` | `/games` | Steam libraries, Proton prefixes and Prism instances |
 | `@nix` | `/nix` | Store and generations |
 | `@var-lib` | `/var/lib` | Service state and early SOPS identity |
@@ -120,8 +123,8 @@ is available. If you already built the installer without `@games`, rebuild
 the archives in a fresh backup directory before wiping.
 
 Mounts use Zstd compression and noatime. Weekly TRIM and monthly scrub match
-the PC. There are no scheduled snapshots. Snapshot `@drive` and `@games`
-separately from `@home`. Snapshots cannot protect against disk failure.
+the PC. There are no scheduled snapshots. A snapshot of `@home` includes
+`~/drive`; snapshot `@games` separately. Snapshots cannot protect against disk failure.
 Zram stays enabled. NixOS creates `/swap/swapfile` on boot. There is no
 hibernation setup or disk encryption. If you need encryption, stop before
 formatting and redesign the layout first.
@@ -312,20 +315,18 @@ umask 022
 "$wipe"
 ```
 
-Check each mount before writing data. In particular, restoring to an
-unmounted `drive` would hide the restored data on the next boot.
+Check each mount before writing data. Restore `drive` into the home mount.
 
 ```bash
 findmnt -R /mnt
 btrfs subvolume list /mnt
 home=/mnt/home/$user
-for path in /mnt /mnt/{boot,home,games,nix,var/lib,swap,.snapshots} "$home/drive"; do
+for path in /mnt /mnt/{boot,home,games,nix,var/lib,swap,.snapshots}; do
   mountpoint -q "$path"
 done
+test "$(findmnt -nro FSROOT -M /mnt/home)" = /@home
 test "$(findmnt -nro FSROOT -M /mnt/games)" = /@games
 test "$(findmnt -nro UUID -M /mnt/games)" = "$(findmnt -nro UUID -M /mnt)"
-test "$(findmnt -nro FSROOT -M "$home/drive")" = /@drive
-test "$(findmnt -nro UUID -M "$home/drive")" = "$(findmnt -nro UUID -M /mnt)"
 test "$(findmnt -nro FSTYPE -M /mnt/boot)" = vfat
 ```
 
@@ -419,7 +420,7 @@ keyboard groups. In Bash as the primary user run
 
 ```bash
 findmnt -t btrfs,vfat
-findmnt -M "$HOME/drive"
+findmnt -T "$HOME/drive"
 findmnt -M /games
 readlink -e "$HOME/games" "$HOME/.local/share/Steam/steamapps" "$HOME/.local/share/PrismLauncher/instances"
 swapon --show
@@ -428,8 +429,8 @@ systemctl status game-storage sops-install-secrets "home-manager-$USER"
 systemctl list-timers 'fstrim*' 'btrfs-scrub*'
 ```
 
-Expect `@drive`, `@home` and `@games` on the same filesystem, zram and the
-16 GiB swapfile. Check the three links against the paths above, launch a
+Expect `~/drive` on `@home`, `/games` on `@games`, zram and the 16 GiB
+swapfile. Check the three links against the paths above, launch a
 restored game and check a Prism world. Verify file access, networking,
 VPN, Syncthing and browser profiles. Keep the public and matching private checkouts
 available. Set the public checkout's local `MY_NIXOS_PRIVATE` in `.env` to
@@ -445,3 +446,60 @@ reuse the protected recovery hash. Skip hash generation when it exists.
 For an ordinary reinstall keep these subvolumes mounted and reuse the
 installer with a reviewed closure. Never use a format or destroy command
 to repair the system. Keep backups until login and data checks succeed.
+
+## Fold an existing Btrfs drive into home
+
+Use this procedure on a laptop with `~/drive` mounted from `@drive`. It
+keeps that subvolume available for recovery and makes `~/drive` part of
+`@home`. Both share the same space already. Reflinking the data shares its
+existing file extents and lets later writes diverge.
+
+With a verified external backup and the old boot generation available, record
+the login name and confirm `/home` and `~/drive` have the same Btrfs UUID:
+
+```bash
+id -un
+findmnt -no FSTYPE,FSROOT,UUID -M /home
+findmnt -no FSTYPE,FSROOT,UUID -M "$HOME/drive"
+```
+
+From the laptop checkout containing the new layout, build with
+`just build-lp --no-link` and prepare its next boot entry with `just boot nixos-lp`.
+Shut down cleanly and boot the rescue USB before selecting the new generation.
+Use a root Bash shell with `rsync` and set `device` and `user` from the values
+above. The copy goes through a staging directory so `~/drive` appears only
+after verification. If the underlying `~/drive` already contains files,
+stop and reconcile those files separately before proceeding.
+
+```bash
+set -euo pipefail
+device=/dev/disk/by-uuid/REPLACE-ME
+user=REPLACE-ME
+work=$(mktemp -d)
+mkdir "$work/home" "$work/drive"
+mount -t btrfs -o subvol=@home "$device" "$work/home"
+mount -t btrfs -o ro,subvol=@drive "$device" "$work/drive"
+test "$(findmnt -nro FSROOT -M "$work/home")" = /@home
+test "$(findmnt -nro FSROOT -M "$work/drive")" = /@drive
+[[ -d $work/home/$user && ! -L $work/home/$user ]]
+target="$work/home/$user/drive"
+test ! -L "$target"
+if [[ -e $target ]]; then
+  test -d "$target"
+  test -z "$(ls -A -- "$target")"
+fi
+stage=$(mktemp -d "$work/home/.drive-migration.XXXXXX")
+cp -a --reflink=always -- "$work/drive" "$stage/drive"
+rsync -aHAXnc --numeric-ids --delete --itemize-changes "$work/drive/" "$stage/drive/" > "$work/drive.diff"
+test ! -s "$work/drive.diff"
+mv -T -- "$stage/drive" "$target"
+rmdir "$stage"
+sync
+umount "$work/drive" "$work/home"
+```
+
+Boot the new generation and check `findmnt -nro FSROOT -T "$HOME/drive"`
+reports `/@home`. Verify your files with the normal account before resuming
+work. If you need to recover using the old generation, its mount will expose
+the original `@drive` again. Keep both copies until you have verified the
+cutover and backed up any files changed since the copy.
