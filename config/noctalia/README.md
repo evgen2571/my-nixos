@@ -18,7 +18,9 @@ Theme colors are generated, including the files Niri, Kitty, Luciole, and Neovim
 
 On both desktops, **Mod+R** toggles local Voxtype dictation in Umbriel and Niri.
 The PC uses Parakeet Ultra Q8 on Vulkan and the laptop uses Parakeet TDT v3
-INT8 on the CPU. The Quickshell overlay uses Voxtype's Shell Line recipe.
+INT8 on the CPU. A waveform and timer near the bottom of the focused screen
+indicate recording. Noctalia excludes Voxtype's microphone stream from its
+privacy popups and widgets. Other microphone clients keep their indicators.
 When Voxtype is enabled, Noctalia writes its palette to
 `~/.config/omarchy/current/theme/colors.toml`, the file Voxtype watches for
 live color changes. Omarchy itself is not required.
