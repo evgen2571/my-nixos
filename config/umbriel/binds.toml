@@ -7,7 +7,7 @@
 "Mod+Shift+Return" = { action = "scratchpad-toggle terminal", repeat = false }
 "Mod+W" = { action = "spawn $HOME/.config/umbriel/scripts/focus-or-launch '^(zen-beta|zen)$' -- zen-beta", repeat = false }
 "Mod+E" = { action = "spawn $HOME/.config/umbriel/scripts/focus-or-launch '^dev\\.noctalia\\.luciole$' -- luciole", repeat = false }
-"Mod+X" = { action = "spawn voxtype record toggle", repeat = false }
+"Mod+R" = { action = "spawn voxtype record toggle", repeat = false }
 
 # Maximize the temporary Kitty UI for sesh's project picker.
 "Mod+Shift+C" = { action = "spawn kitty --title project-session sesh picker -i", repeat = false }
@@ -156,7 +156,6 @@
 "Mod+Period" = "window-consume-or-expel-right"
 
 # Sizing and layout
-"Mod+R" = "window-cycle-primary-extent"
 "Mod+Shift+R" = "window-cycle-secondary-extent"
 "Mod+Ctrl+R" = "window-set-secondary-extent 0.5"
 "Mod+Ctrl+F" = "window-set-primary-extent 1.0"

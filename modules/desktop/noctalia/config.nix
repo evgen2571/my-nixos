@@ -7,6 +7,7 @@
 
 let
   cfg = config.my.user.desktop.noctalia;
+  voxtypeEnabled = config.my.user.apps.voxtype.enable;
 in
 {
   config = lib.mkIf cfg.enable {
@@ -24,6 +25,13 @@ in
             nvim-base16.enabled = lib.attrByPath [ "my" "user" "dev" "neovim" "enable" ] false config;
             niri-layout.enabled = lib.attrByPath [ "my" "user" "desktop" "niriConfig" "enable" ] false config;
             niri-dropdown.enabled = lib.attrByPath [ "my" "user" "desktop" "niriConfig" "enable" ] false config;
+          }
+          // lib.optionalAttrs voxtypeEnabled {
+            voxtype = {
+              enabled = true;
+              input_path = "$XDG_CONFIG_HOME/noctalia/templates/voxtype.toml";
+              output_path = "$XDG_CONFIG_HOME/omarchy/current/theme/colors.toml";
+            };
           };
         }
         (
@@ -36,6 +44,10 @@ in
     );
 
     xdg.configFile = {
+      "noctalia/templates/voxtype.toml" = lib.mkIf voxtypeEnabled {
+        source = configPaths.wm.noctaliaConfigDir + "/templates/voxtype.toml";
+      };
+
       "noctalia/templates/niri-layout.kdl".source =
         configPaths.wm.noctaliaConfigDir + "/templates/niri-layout.kdl";
 

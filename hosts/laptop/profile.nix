@@ -102,7 +102,10 @@
       telegram.enable = true;
       sonora.enable = true;
       youtubeMusic.enable = false;
-      voxtype.enable = false;
+      voxtype = {
+        enable = true;
+        backend = "onnx";
+      };
       zenBrowser.enable = true;
     };
 

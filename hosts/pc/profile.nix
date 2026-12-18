@@ -115,7 +115,10 @@
       sonora.enable = true;
       telegram.enable = true;
       youtubeMusic.enable = false;
-      voxtype.enable = false;
+      voxtype = {
+        enable = true;
+        backend = "vulkan";
+      };
       zenBrowser.enable = true;
     };
 

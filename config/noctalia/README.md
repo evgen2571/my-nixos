@@ -16,6 +16,13 @@ using the current package path.
 
 Theme colors are generated, including the files Niri, Kitty, Luciole, and Neovim read. The built-in Luciole template writes `~/.config/luciole/colors.toml`, which Luciole reloads automatically.
 
+On both desktops, **Mod+R** toggles local Voxtype dictation in Umbriel and Niri.
+The PC uses Parakeet Ultra Q8 on Vulkan and the laptop uses Parakeet TDT v3
+INT8 on the CPU. The Quickshell overlay uses Voxtype's Shell Line recipe.
+When Voxtype is enabled, Noctalia writes its palette to
+`~/.config/omarchy/current/theme/colors.toml`, the file Voxtype watches for
+live color changes. Omarchy itself is not required.
+
 The Zed community template writes `~/.config/zed/themes/noctalia.json`. Home
 Manager sets `Noctalia Dark` and `Noctalia Light` as the defaults for new Zed
 profiles, following the system appearance. In an existing profile, select a
