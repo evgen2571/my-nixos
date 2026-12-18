@@ -26,23 +26,25 @@
   boot.kernelModules = [ "kvm-intel" ];
   boot.extraModulePackages = [ ];
 
-  fileSystems."/" = {
-    device = "/dev/disk/by-label/MY-NIXOS-LAPTOP-ROOT-REPLACE-ME";
-    fsType = "ext4";
-  };
+  fileSystems = lib.mkIf (config.my.laptop.systemDisk == null) {
+    "/" = {
+      device = "/dev/disk/by-label/MY-NIXOS-LAPTOP-ROOT-REPLACE-ME";
+      fsType = "ext4";
+    };
 
-  fileSystems."/home/${config.my.primaryUser.name}/drive" = {
-    device = "/dev/disk/by-label/MY-NIXOS-LAPTOP-DRIVE-REPLACE-ME";
-    fsType = "ext4";
-  };
+    "/home/${config.my.primaryUser.name}/drive" = {
+      device = "/dev/disk/by-label/MY-NIXOS-LAPTOP-DRIVE-REPLACE-ME";
+      fsType = "ext4";
+    };
 
-  fileSystems."/boot" = {
-    device = "/dev/disk/by-label/MY-NIXOS-LAPTOP-BOOT-REPLACE-ME";
-    fsType = "vfat";
-    options = [
-      "fmask=0022"
-      "dmask=0022"
-    ];
+    "/boot" = {
+      device = "/dev/disk/by-label/MY-NIXOS-LAPTOP-BOOT-REPLACE-ME";
+      fsType = "vfat";
+      options = [
+        "fmask=0022"
+        "dmask=0022"
+      ];
+    };
   };
 
   swapDevices = [ ];

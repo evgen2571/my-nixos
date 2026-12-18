@@ -103,6 +103,7 @@
       bruno.enable = false;
       chrome.enable = false;
       helium.enable = true;
+      heroic.enable = true;
       krita.enable = true;
       mangohud.enable = true;
       mpv.enable = true;
@@ -114,7 +115,10 @@
       sonora.enable = true;
       telegram.enable = true;
       youtubeMusic.enable = false;
-      voxtype.enable = false;
+      voxtype = {
+        enable = true;
+        backend = "vulkan";
+      };
       zenBrowser.enable = true;
     };
 
@@ -140,6 +144,7 @@
       ssh.enable = true;
       ffmpeg.enable = true;
       workstation.enable = true;
+      zed.enable = true;
 
       languages = {
         cpp.enable = true;

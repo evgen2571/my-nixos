@@ -91,6 +91,7 @@ in
         ''
     );
 
+    system.build.deploymentPreflight = preflight;
     system.preSwitchChecks.privateMaterial = "${lib.getExe preflight}";
 
     system.build.nixos-install = lib.mkForce (

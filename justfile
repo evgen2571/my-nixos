@@ -64,8 +64,17 @@ keyboard-restore backup:
 keyboard-build:
     nix build .#sofle-firmware --out-link result-sofle
 
-keyboard-flash *args:
-    nix run .#sofle-tools -- flash "$@"
+keyboard-check firmware *args:
+    nix run .#sofle-tools -- check "$@"
+
+keyboard-bootloader-info *args:
+    nix run .#sofle-tools -- bootloader-info "$@"
+
+keyboard-firmware-backup side *args:
+    nix run .#sofle-tools -- firmware-backup "$@"
+
+keyboard-firmware-verify backup *args:
+    nix run .#sofle-tools -- firmware-verify "$@"
 
 update:
     @token="$(gh auth token)" && NIX_CONFIG="access-tokens = github.com=$token" nix flake update

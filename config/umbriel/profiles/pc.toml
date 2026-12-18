@@ -13,25 +13,25 @@ scale = 1.0
 
 [[workspace]]
 name = "web"
-output = "DP-1"
+home_output = "DP-1"
 
 [[workspace]]
 name = "chats"
-output = "DP-1"
+home_output = "DP-1"
 
 [[workspace]]
 name = "ai"
-output = "DP-1"
+home_output = "DP-1"
 
 [[workspace]]
 name = "study"
-output = "HDMI-A-1"
+home_output = "HDMI-A-1"
 
 [[workspace]]
 name = "code"
-output = "HDMI-A-1"
+home_output = "HDMI-A-1"
 layout.tabs.default_display = "normal"
 
 [[workspace]]
 name = "gaming"
-output = "HDMI-A-1"
+home_output = "HDMI-A-1"

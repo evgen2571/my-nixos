@@ -1,0 +1,100 @@
+--- a/shell.qml
++++ b/shell.qml
+@@ -34,4 +34,5 @@
+ import QtQuick
+ import Quickshell
++import Quickshell.Io
+ import "voxtype-shared" as VT
+
+@@ -42,5 +43,5 @@
+     /// it reports none (unsupported compositor, or Quickshell built
+     /// without the module).
+-    readonly property string focusedOutputName: _focusTracker ? _focusTracker.name : ""
++    readonly property string focusedOutputName: _focusTracker ? _focusTracker.name : focusQuery.name
+
+     /// The focused ShellScreen, or null when focus is unknown.
+@@ -84,4 +85,25 @@
+     VT.StateReader {
+         id: stateReader
++        onStateChanged: {
++            if (state === "recording" && focusQuery.command.length)
++                focusQuery.running = true;
++        }
++    }
++
++    // Pin each dictation to the output focused when it starts.
++    Process {
++        id: focusQuery
++        property string name: ""
++        command: Quickshell.env("NIRI_SOCKET") ? ["niri", "msg", "-j", "focused-output"]
++            : Quickshell.env("UMBRIEL_SOCKET") ? ["umbriel", "outputs", "--json"] : []
++        stdout: StdioCollector {
++            onStreamFinished: {
++                focusQuery.name = "";
++                if (!text.trim()) return;
++                const data = JSON.parse(text);
++                const output = Array.isArray(data) ? data.find(o => o.focused) : data;
++                if (output) focusQuery.name = output.name;
++            }
++        }
+     }
+
+@@ -112,5 +133,5 @@
+             // By name, not object identity, so this doesn't depend on
+             // Quickshell handing out the same wrapper for each screen.
+-            activeOutput: shell.focusedScreen === null || shell.focusedOutputName === modelData.name
++            activeOutput: !focusQuery.running && (shell.focusedScreen === null || shell.focusedOutputName === modelData.name)
+             daemonState: stateReader.state
+             osdSuppressed: stateReader.osdSuppressed
+--- a/OsdSurface.qml
++++ b/OsdSurface.qml
+@@ -143,5 +143,5 @@
+         // result until idle instead of covering the microphone indicator.
+         if (live || o.session_started_at_ms < _chipShownFor) return;
+-        const shown = { ok: 1, no_speech: 1, no_input: 1, empty: 1, error: 1, output_failed: 1 };
++        const shown = { no_speech: 1, no_input: 1, empty: 1, error: 1, output_failed: 1 };
+         if (!shown[o.outcome] || _sessionSuppressed || !activeOutput) return;
+         _lastOutcomeAt = o.at_ms;
+@@ -343,5 +343,5 @@
+         if (layout === "minimal") return Math.min(VT.Theme.defaultWidthPx, 260);
+         if (layout === "pill") return Math.max(240, Math.min(VT.Theme.defaultWidthPx, 320));
+-        if (layout === "shell") return 320 * shellScale;
++        if (layout === "shell") return 280 * shellScale;
+         if (layout === "tile") return 176;
+         if (layout === "orb") return 168;
+@@ -353,5 +353,5 @@
+         if (layout === "minimal") return 48;
+         if (layout === "pill") return 52;
+-        if (layout === "shell") return 60 * shellScale + 2 * _shellNumber("border_width", 2);
++        if (layout === "shell") return 32 * shellScale + 2 * _shellNumber("border_width", 2);
+         if (layout === "tile") return 176;
+         if (layout === "orb") return 168;
+@@ -403,5 +403,5 @@
+     function _contentInset() {
+         if (_isBlockLayout()) return 0;
+-        if (shellLayout) return 16 * shellScale + _shellNumber("border_width", 2);
++        if (shellLayout) return 5 * shellScale + _shellNumber("border_width", 2);
+         return _styleLayout() === "pill" ? 20 : VT.Theme.padding;
+     }
+@@ -786,5 +786,5 @@
+                 // state roles to dark, low-contrast colors.
+                 VT.StateIcon {
+-                    visible: !panel._isBlockLayout()
++                    visible: panel.flashing && !panel._isBlockLayout()
+                     width: panel.stripIconWidth
+                     height: panel.shellLayout ? 22 * panel.shellScale : 22
+@@ -800,5 +800,6 @@
+                     width: panel._isBlockLayout()
+                         ? card.width
+-                        : card.width - panel.stripIconWidth - 2 * panel._contentInset() - panel.stripGap
++                        : card.width - 2 * panel._contentInset()
++                            - (panel.flashing ? panel.stripIconWidth + panel.stripGap : 0)
+                             - (stripClock.visible ? stripClock.width + panel.stripGap : 0)
+                     anchors.verticalCenter: parent.verticalCenter
+@@ -1027,5 +1028,5 @@
+         Rectangle {
+             id: modelChip
+-            visible: !panel.customActive && panel.modelText.length > 0
++            visible: false
+             opacity: panel._modelChip && panel._sessionLive ? 1.0 : 0.0
+             Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }

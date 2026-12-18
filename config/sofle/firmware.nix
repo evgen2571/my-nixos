@@ -1,65 +1,93 @@
 {
   stdenvNoCC,
   fetchFromGitHub,
+  gcc-arm-embedded,
+  python3Packages,
   qmk,
 }:
 
 let
-  lufa = fetchFromGitHub {
-    owner = "qmk";
-    repo = "lufa";
-    rev = "549b97320d515bfca2f95c145a67bd13be968faa";
-    hash = "sha256-BCaLSOn9ksj0+gYNdiTkZqrgKbGEbWNxnxrh3TOpsOY=";
-  };
+  qmkSource =
+    repo: rev: hash:
+    fetchFromGitHub {
+      owner = "qmk";
+      inherit repo rev hash;
+    };
+  chibios =
+    qmkSource "ChibiOS" "be44b3305f9a9fe5f2f49a4e7b978db322dc463e"
+      "sha256-e0K+zXbTbfh/kP7JbTS624gGhtrKSg56yOfkq2salA8=";
+  chibiosContrib =
+    qmkSource "ChibiOS-Contrib" "77cb0a4f7589f89e724f5e6ecb1d76d514dd1212"
+      "sha256-DHizIK4XWe3wnYC/MaeoQu+idL2lXApu7BxzcbchdYY=";
+  picoSdk =
+    qmkSource "pico-sdk" "a3398d8d3a772f37fef44a74743a1de69770e9c2"
+      "sha256-uaCtC4tAkOLDglEE5G0wZ4Z51J4FJvTvsP56ElBjJs0=";
+  lufa =
+    qmkSource "lufa" "549b97320d515bfca2f95c145a67bd13be968faa"
+      "sha256-BCaLSOn9ksj0+gYNdiTkZqrgKbGEbWNxnxrh3TOpsOY=";
+  printfSrc =
+    qmkSource "printf" "c2e3b4e10d281e7f0f694d3ecbd9f320977288cc"
+      "sha256-RgeQ1Hg1j9DF4C2N/0Qh6iGAFg8vAY1NdbxFMCcMoGQ=";
 in
 stdenvNoCC.mkDerivation {
-  pname = "sofle-vial-firmware";
-  version = "2026-07-26";
+  pname = "sofle-voskhod-firmware";
+  version = "2026-08-15";
 
   src = fetchFromGitHub {
-    owner = "vial-kb";
-    repo = "vial-qmk";
-    rev = "dd43959ae5c08d8a28d38a1acf7b04e86b14a344";
-    hash = "sha256-CFsxsPx9fVK3lsHPUbEOne7KO3SOOtWiXSXUJf4g/8I=";
+    owner = "Voskhod-keyboard";
+    repo = "voskhod-vial-qmk";
+    rev = "6e687c249466268f6e378925ae97438de376226b";
+    hash = "sha256-JyW4u2bVv45FXrJZiumtM3ngBuhFZkaMS/39IG+ZkFY=";
   };
 
-  nativeBuildInputs = [ qmk ];
+  nativeBuildInputs = [
+    gcc-arm-embedded
+    qmk
+    python3Packages.appdirs
+    python3Packages.argcomplete
+    python3Packages.colorama
+  ];
   strictDeps = true;
 
   postPatch = ''
+    cp -R ${chibios}/. lib/chibios/
+    cp -R ${chibiosContrib}/. lib/chibios-contrib/
+    cp -R ${picoSdk}/. lib/pico-sdk/
     cp -R ${lufa}/. lib/lufa/
-    # Vial uses this ID to validate EEPROM. Bump it when the storage layout changes.
+    cp -R ${printfSrc}/. lib/printf/
+    # Vial validates EEPROM with this ID. Bump it if the storage layout changes.
     substituteInPlace util/build_id.py \
-      --replace-fail 'random.randrange(0, 2 ** 24 - 1)' '0x534F01'
-    keymap=keyboards/sofle/rev1/keymaps/vial
+      --replace-fail 'random.randrange(0, 2 ** 24 - 1)' '0x534F02'
+    keymap=keyboards/voskhod_kb/sofle/rev1/keymaps/voskhod
     install -m 644 ${./oled.c} "$keymap/oled.c"
     cat ${./oled.h} >> "$keymap/config.h"
-    cat ${./rules.mk} >> "$keymap/rules.mk"
-
-    # Keep QMK's printable ASCII glyphs and drop the unused logo glyphs.
-    python3 - <<'PY'
-    import re
-    from pathlib import Path
-
-    path = Path("drivers/oled/glcdfont.c")
-    header, glyphs = path.read_text().split("PROGMEM = {", 1)
-    data = re.findall(r"0x[0-9a-fA-F]{2}", glyphs)
-    assert len(data) == 224 * 6
-    lines = [", ".join(data[n:n + 6]) for n in range(32 * 6, 127 * 6, 6)]
-    path.write_text(header + "PROGMEM = {\n    " + ",\n    ".join(lines) + "\n};\n")
-    PY
+    cat ${./capabilities.c} >> quantum/dynamic_keymap.c
+    patchShebangs --build util/uf2conv.py
   '';
 
   buildPhase = ''
     runHook preBuild
     export QMK_HOME="$PWD"
-    make -j"$NIX_BUILD_CORES" sofle/rev1:vial SKIP_VERSION=yes
+    for side in left right; do
+      # The vendor make goals also deploy. Build only, with their handedness defines.
+      make -j"$NIX_BUILD_CORES" voskhod_kb/sofle/rev1:voskhod CONVERT_TO=rp2040_ce \
+        TARGET="sofle-voskhod-$side" SKIP_VERSION=yes \
+        EXTRAFLAGS="-DINIT_EE_HANDS_${"$"}{side^^}" \
+        EXTRALDFLAGS=-Wl,--undefined=sofle_capabilities
+    done
     runHook postBuild
   '';
 
   installPhase = ''
     runHook preInstall
-    install -D -m 444 sofle_rev1_vial.hex "$out/sofle_rev1_vial.hex"
+    for side in left right; do
+      name="sofle-voskhod-$side"
+      build=".build/''${name}_rp2040_ce"
+      install -D -m 444 "$build.uf2" "$out/$name.uf2"
+      arm-none-eabi-objcopy -O binary "$build.elf" "$build.bin"
+      python3 ${./manifest.py} "$build" "$out/$name.uf2" \
+        keyboards/voskhod_kb/sofle/rev1/keymaps/voskhod/vial.json "$side"
+    done
     runHook postInstall
   '';
 }

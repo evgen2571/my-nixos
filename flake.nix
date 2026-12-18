@@ -68,12 +68,17 @@
     };
 
     voxtype = {
-      url = "github:peteonrails/voxtype/v0.7.5";
+      url = "github:peteonrails/voxtype/v1.3.2";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
     llm-agents = {
       url = "github:numtide/llm-agents.nix";
+    };
+
+    skillshare = {
+      url = "github:runkids/skillshare";
+      inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
 
     noctalia-greeter = {

@@ -102,7 +102,10 @@
       telegram.enable = true;
       sonora.enable = true;
       youtubeMusic.enable = false;
-      voxtype.enable = false;
+      voxtype = {
+        enable = true;
+        backend = "onnx";
+      };
       zenBrowser.enable = true;
     };
 
@@ -128,6 +131,7 @@
       ssh.enable = true;
       ffmpeg.enable = true;
       workstation.enable = true;
+      zed.enable = true;
       pycharm.enable = false;
       kitty.fontSize = "13.0";
 
