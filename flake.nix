@@ -68,7 +68,7 @@
     };
 
     voxtype = {
-      url = "github:peteonrails/voxtype/v0.7.5";
+      url = "github:peteonrails/voxtype/v1.3.2";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 

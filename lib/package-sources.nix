@@ -86,5 +86,5 @@ in
   skwd-wall = inputs.skwd-wall.packages.${system}.default;
   inherit (inputs.skwd-wall.packages.${system}) skwd-drawing-model;
   sonora = inputs.sonora.packages.${system}.default;
-  voxtype = inputs.voxtype.packages.${system}.vulkan;
+  voxtype = inputs.voxtype.packages.${system};
 }

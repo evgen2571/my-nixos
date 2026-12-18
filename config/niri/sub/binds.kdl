@@ -6,7 +6,7 @@ binds {
     Mod+Shift+Return repeat=false hotkey-overlay-title="Dropdown terminal (close / reopen tmux)" { spawn-sh "$HOME/.config/niri/scripts/focus-or-launch '^kitty$' --title '^dropdown-term$' --close-focused -- env DROPDOWN_TERM=1 kitty -T dropdown-term tmux new-session -A -s dropdown -e DROPDOWN_TERM=1"; }
     Mod+F repeat=false hotkey-overlay-title="Browser" { spawn-sh "$HOME/.config/niri/scripts/focus-or-launch '^(zen-beta|zen)$' -- zen-beta"; }
     Mod+E repeat=false hotkey-overlay-title="Luciole File Manager" { spawn-sh "$HOME/.config/niri/scripts/focus-or-launch '^dev\\.noctalia\\.luciole$' -- luciole"; }
-    Mod+X repeat=false hotkey-overlay-title="Voice Dictation" { spawn "voxtype" "record" "toggle"; }
+    Mod+R repeat=false hotkey-overlay-title="Voice Dictation" { spawn "voxtype" "record" "toggle"; }
 
     // Maximize the temporary Kitty UI for sesh's project picker.
     Mod+C repeat=false hotkey-overlay-title="Project session" { spawn "kitty" "--title" "project-session" "sesh" "picker" "-i"; }
@@ -151,7 +151,6 @@ binds {
     Mod+Period { expel-window-from-column; }
 
     // Sizing and layout
-    Mod+R { switch-preset-column-width; }
     Mod+Shift+R { switch-preset-window-height; }
     Mod+Ctrl+R { reset-window-height; }
     Mod+Ctrl+F { expand-column-to-available-width; }
