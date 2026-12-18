@@ -17,6 +17,9 @@ in
           shell = {
             avatar_path = "${config.home.homeDirectory}/.face";
             screenshot.directory = "${config.xdg.userDirs.pictures}/screenshots";
+          }
+          // lib.optionalAttrs voxtypeEnabled {
+            privacy.mic_filter_regex = ''^PipeWire ALSA \[voxtype]$'';
           };
 
           wallpaper.directory = "${config.xdg.userDirs.pictures}/wallpapers";

@@ -78,7 +78,9 @@ in
         # The compositor handles Mod+R without giving Voxtype access to /dev/input.
         hotkey.enabled = false;
         history.enabled = false;
-        osd = shellLine.osd;
+        osd = shellLine.osd // {
+          top_margin = 0.92;
+        };
         audio = {
           max_duration_secs = 120;
           keep_failed_recordings = false;
@@ -94,8 +96,10 @@ in
           mode = "type";
           fallback_to_clipboard = true;
           keep_undelivered_text = false;
-          # The OSD confirms delivery without putting dictated text in notification history.
-          notification.on_transcription = false;
+          notification = {
+            on_transcription = false;
+            on_no_speech = false;
+          };
           type_delay_ms = 0;
         };
 
