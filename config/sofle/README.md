@@ -218,13 +218,26 @@ right acting as master.
 ### OLED customization
 
 [oled.h](oled.h) selects the renderer, rotation, brightness (0–255), and idle
-timeout (milliseconds, 0 to keep it on) for each side. Both displays use the
-manufacturer’s portrait orientation by default. The left renders layer,
-words per minute, and Caps Lock. The right plays the animation in
-[oled.c](oled.c). To show status on the right, set `SOFLE_RIGHT_CONTENT` to
-`render_status`. Edit the five-character frames and `SOFLE_FRAME_MS` to
-customize the animation. WPM and activity are synchronized from the USB
-half. Rebuild both images after editing the OLED sources.
+timeout (milliseconds, 0 to keep it on) for each side. Both displays use
+32×128 portrait orientation and sleep after 60 seconds without input.
+
+The left shows a pixel version of the [NixOS snowflake](https://github.com/NixOS/nixos-artwork)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), WPM, the desktop
+language and the highest active Vial layer (0–5). The USB half synchronizes
+these readings and input activity with its partner.
+
+[Umbriel](../umbriel/config.toml) and [Niri](../niri/sub/input.kdl) use the
+XKB option `grp_led:scroll` to send the layout through the Scroll Lock LED.
+After applying the desktop config, press Alt+Shift twice and check that
+the OLED goes from EN (LED off) to RU (on) and back. This changes the
+Scroll Lock light on other keyboards in the session too. On hosts without
+that mapping, the label follows the LED and may show the wrong language.
+
+The right plays Saturn at 12 FPS in a three-second loop. Nix runs
+[orbit.cjs](orbit.cjs) to generate and check the 36 frames before compiling
+[oled.c](oled.c). Run `node /path/to/config/sofle/orbit.cjs` in a scratch
+directory for the SVG preview and C header. Rebuild both firmware images
+after editing the display sources.
 
 ## Restore a Vial snapshot
 
