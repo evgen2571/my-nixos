@@ -16,6 +16,7 @@
     hardware = {
       # bluetooth.enable = true;
       # bluetooth.powerOnBoot = true;
+      # kanata.enable = true; # Sofle symbols on the internal AT keyboard.
       # nvidia.enable = true; # Requires allowing NVIDIA's unfree driver.
       # screenRecorder.enable = true;
     };

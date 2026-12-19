@@ -19,6 +19,7 @@
 
     hardware = {
       bluetooth.enable = true;
+      kanata.enable = true;
       nvidia.enable = false;
       screenRecorder.enable = true;
     };
