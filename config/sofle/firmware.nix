@@ -2,6 +2,7 @@
   stdenvNoCC,
   fetchFromGitHub,
   gcc-arm-embedded,
+  nodejs,
   python3Packages,
   qmk,
 }:
@@ -59,6 +60,7 @@ stdenvNoCC.mkDerivation {
     substituteInPlace util/build_id.py \
       --replace-fail 'random.randrange(0, 2 ** 24 - 1)' '0x534F02'
     keymap=keyboards/voskhod_kb/sofle/rev1/keymaps/voskhod
+    (cd "$keymap" && ${nodejs}/bin/node ${./orbit.cjs})
     install -m 644 ${./oled.c} "$keymap/oled.c"
     cat ${./oled.h} >> "$keymap/config.h"
     cat ${./capabilities.c} >> quantum/dynamic_keymap.c
