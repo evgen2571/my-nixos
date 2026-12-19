@@ -3,7 +3,7 @@
 // QMK's dirty-buffer timeout treats animation as activity. Use input activity below.
 #undef OLED_TIMEOUT
 #define OLED_TIMEOUT 0
-#define OLED_UPDATE_INTERVAL 40
+#define OLED_UPDATE_INTERVAL 10
 #define SPLIT_ACTIVITY_ENABLE
 #define SPLIT_WPM_ENABLE
 #define SPLIT_LAYER_STATE_ENABLE
@@ -18,4 +18,3 @@
 
 #define SOFLE_LEFT_CONTENT render_status
 #define SOFLE_RIGHT_CONTENT render_animation
-#define SOFLE_FRAME_MS 200

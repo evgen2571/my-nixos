@@ -30,7 +30,7 @@ back_and_forth = true
 [input.keyboard]
 layout = "us,ru_colemak_dh_ortho"
 variant = "colemak_dh_ortho,"
-options = "grp:alt_shift_toggle"
+options = "grp:alt_shift_toggle,grp_led:scroll"
 repeat_delay = 250
 repeat_rate = 35
 
