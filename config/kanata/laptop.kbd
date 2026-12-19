@@ -1,0 +1,22 @@
+;; Physical QWERTY positions. XKB handles Colemak-DH and Russian.
+(defsrc
+  lalt ralt bspc caps
+  q     w     e      r       t       y     u       i       o       p
+  a     s     d      f       g       h     j       k       l       scln
+  z     x     c      v       b       n     m       comm    .       /
+)
+
+(deflayermap (base)
+  lalt (layer-while-held symbols)
+  ralt bspc
+  bspc lalt
+  caps esc
+)
+
+;; Sofle layer 4. Colemak-DH puts semicolon and colon on physical P.
+(deflayer symbols
+  _    _    _    _
+  S-1   S-2   S-3    S-4     S-5     S-eql lbrc    rbrc    S-apos  apos
+  S-8   S-7   S-bksl S-comm  S-.     eql   S-9     S-0     S-p     p
+  S-grv S-6   bksl   grv     S-/     min   S-lbrc  S-rbrc  S-min   /
+)

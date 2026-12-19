@@ -6,6 +6,17 @@ The [modules](../modules/README.md) enable these configs for each host.
 
 The [Sofle notes](sofle/README.md) cover Vial, display firmware and layout backups.
 
+## Laptop keyboard
+
+On the built-in keyboard, hold Left Alt for the [Sofle symbol layer](kanata/laptop.kbd).
+Right Alt deletes backward, Caps Lock sends Escape, and Space stays Space.
+The physical Backspace key acts as Left Alt, so use Backspace+Shift for EN/RU
+and Backspace+Tab to switch windows.
+
+`my.hardware.kanata.enable` applies these mappings system-wide, including at login.
+Kanata waits for `/dev/input/by-path/platform-i8042-serio-0-event-kbd` and leaves
+USB keyboards alone. Check `systemctl status kanata-laptop` if the keys stay unchanged.
+
 ## Terminal workflow
 
 I use Kitty with Fish, tmux, and Neovim. In [Fish](fish/config.fish), `cd` uses
