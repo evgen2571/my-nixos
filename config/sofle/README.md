@@ -233,6 +233,9 @@ the OLED goes from EN (LED off) to RU (on) and back. This changes the
 Scroll Lock light on other keyboards in the session too. On hosts without
 that mapping, the label follows the LED and may show the wrong language.
 
+[Noctalia](../noctalia/config.toml) groups Scroll Lock, Caps Lock and Num Lock
+popups together. We disable all three so Alt+Shift shows only the layout popup.
+
 The right plays Saturn at 12 FPS in a three-second loop. Nix runs
 [orbit.cjs](orbit.cjs) to generate and check the 36 frames before compiling
 [oled.c](oled.c). Run `node /path/to/config/sofle/orbit.cjs` in a scratch
