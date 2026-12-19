@@ -172,6 +172,7 @@
         # terminalWorkflow.enable = true;
         # toolchains.enable = true;
 
+        # androidStudio.enable = true;
         # bb.enable = true;
         # ffmpeg.enable = true;
         # fish.enable = true;

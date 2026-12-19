@@ -141,6 +141,7 @@
     };
 
     dev = {
+      androidStudio.enable = true;
       ssh.enable = true;
       ffmpeg.enable = true;
       workstation.enable = true;

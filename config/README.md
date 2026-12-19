@@ -6,6 +6,17 @@ The [modules](../modules/README.md) enable these configs for each host.
 
 The [Sofle notes](sofle/README.md) cover Vial, display firmware and layout backups.
 
+## Android in Orca
+
+On the PC, `my.user.dev.androidStudio.enable` installs Android Studio and ADB.
+Run Android Studio's setup wizard with the default `~/Android/Sdk` location.
+Install Platform-Tools and Android Emulator in SDK Manager, then create and
+start a virtual device in Device Manager.
+
+Enable **Mobile Emulator** in Orca and attach the running device. For a physical
+phone, enable USB debugging and accept the computer's prompt on the phone.
+Use `adb devices` to check that the device is listed as `device`.
+
 ## Laptop keyboard
 
 On the built-in keyboard, hold Left Alt for the [Sofle symbol layer](kanata/laptop.kbd).
