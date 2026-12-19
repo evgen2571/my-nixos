@@ -44,6 +44,9 @@ background_opacity = 1.0
 [osd]
 background_opacity = 1.0
 
+[osd.kinds]
+lock_keys = false
+
 [plugins]
 auto_update = "none"
 enabled = ["noctalia/example", "noctalia/bongocat", "noctalia/timer"]
