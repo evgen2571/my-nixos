@@ -1,6 +1,9 @@
 { config, ... }:
 
 {
+  # Orca installs its own dynamically linked Node runtime over SSH.
+  programs.nix-ld.enable = true;
+
   my = {
     server = {
       base.enable = true;
