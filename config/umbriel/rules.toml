@@ -243,7 +243,7 @@ default_maximize_to_edges = true
 default_workspace = "code"
 
 [[window_rule]]
-match.app_id = '^orca$'
+match.app_id = '^orca(-ide)?$'
 match.title = '^Orca$'
 default_maximize_to_edges = true
 default_workspace = "code"

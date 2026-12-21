@@ -73,7 +73,7 @@ window-rule {
 
 // Only the observed main window; secondary-window metadata is not yet known.
 window-rule {
-    match app-id=r#"^orca$"# title=r#"^Orca$"#
+    match app-id=r#"^orca(-ide)?$"# title=r#"^Orca$"#
     open-maximized-to-edges true
     open-on-workspace "code"
 }

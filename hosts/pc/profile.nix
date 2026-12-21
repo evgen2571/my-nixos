@@ -150,7 +150,7 @@
       languages = {
         cpp.enable = true;
         java.enable = true;
-        godot.enable = false;
+        godot.enable = true;
         python.enable = true;
         rust.enable = true;
       };
